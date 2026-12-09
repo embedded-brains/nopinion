@@ -52,6 +52,8 @@
  *
  * @ingroup NopinionTestsuitesValidation
  *
+ * @brief Tests the action requirement.
+ *
  * @{
  */
 
