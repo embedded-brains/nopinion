@@ -70,7 +70,7 @@ static void print_text(
 
   if ( opts.verbose ) {
     for ( j = 0; j < path_length; ++j ) {
-      if ( path[ j ] == UNKNOWN ) {
+      if ( path[ j ] < 0 ) {
         fprintf( opts.out, "  %8s  ?\n", "" );
         break;
       }
@@ -348,7 +348,7 @@ static void print_sarif(
         fputc( ',', opts.out );
       }
 
-      if ( path[ j ] == UNKNOWN ) {
+      if ( path[ j ] < 0 ) {
         fputs( "null", opts.out );
         break;
       }
