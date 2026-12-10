@@ -46,6 +46,7 @@
 #include <sys/stat.h>
 
 #include "nopinion.h"
+#include "sha256.h"
 #include "tx-support.h"
 
 #include <rtems/test.h>
@@ -76,31 +77,31 @@ typedef enum {
 } NopinionReqReportSarifArtifacts_Pre_Members;
 
 typedef enum {
-  NopinionReqReportSarifArtifacts_Post_Artifacts_OneDistinct,
-  NopinionReqReportSarifArtifacts_Post_Artifacts_OneDuplicate,
-  NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDistinct,
-  NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDuplicate,
-  NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDistinct,
-  NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDuplicate,
+  NopinionReqReportSarifArtifacts_Post_Artifacts_One,
+  NopinionReqReportSarifArtifacts_Post_Artifacts_Two,
+  NopinionReqReportSarifArtifacts_Post_Artifacts_Based,
   NopinionReqReportSarifArtifacts_Post_Artifacts_NA
 } NopinionReqReportSarifArtifacts_Post_Artifacts;
 
 typedef enum {
-  NopinionReqReportSarifArtifacts_Post_Indices_OneDistinct,
-  NopinionReqReportSarifArtifacts_Post_Indices_OneDuplicate,
-  NopinionReqReportSarifArtifacts_Post_Indices_TwiceDistinct,
-  NopinionReqReportSarifArtifacts_Post_Indices_TwiceDuplicate,
-  NopinionReqReportSarifArtifacts_Post_Indices_TwoDistinct,
-  NopinionReqReportSarifArtifacts_Post_Indices_TwoDuplicate,
+  NopinionReqReportSarifArtifacts_Post_Hashes_Sha256,
+  NopinionReqReportSarifArtifacts_Post_Hashes_NA
+} NopinionReqReportSarifArtifacts_Post_Hashes;
+
+typedef enum {
+  NopinionReqReportSarifArtifacts_Post_Indices_One,
+  NopinionReqReportSarifArtifacts_Post_Indices_Twice,
+  NopinionReqReportSarifArtifacts_Post_Indices_Two,
   NopinionReqReportSarifArtifacts_Post_Indices_NA
 } NopinionReqReportSarifArtifacts_Post_Indices;
 
 typedef struct {
-  uint16_t Skip : 1;
-  uint16_t Pre_Operands_NA : 1;
-  uint16_t Pre_Members_NA : 1;
-  uint16_t Post_Artifacts : 3;
-  uint16_t Post_Indices : 3;
+  uint8_t Skip : 1;
+  uint8_t Pre_Operands_NA : 1;
+  uint8_t Pre_Members_NA : 1;
+  uint8_t Post_Artifacts : 2;
+  uint8_t Post_Hashes : 1;
+  uint8_t Post_Indices : 2;
 } NopinionReqReportSarifArtifacts_Entry;
 
 /**
@@ -159,10 +160,27 @@ typedef struct {
   const char *files[ 2 ];
 
   /**
-   * @brief This member contains the name field of the second member of an
-   *   archive.
+   * @brief This member contains the name of the second member of an archive.
    */
   const char *second;
+
+  /**
+   * @brief This member contains the expected SHA-256 message digest of an
+   *   archive.
+   */
+  char digest_archive[ 65 ];
+
+  /**
+   * @brief This member contains the expected SHA-256 message digest of the
+   *   first member of an archive.
+   */
+  char digest_1[ 65 ];
+
+  /**
+   * @brief This member contains the expected SHA-256 message digest of the
+   *   second member of an archive.
+   */
+  char digest_2[ 65 ];
 
   /**
    * @brief This member contains the exit status.
@@ -218,25 +236,89 @@ static const char *const *const NopinionReqReportSarifArtifacts_PreDesc[] = {
   NULL
 };
 
+/* Writes the SHA-256 message digest of the data as a hexadecimal string */
+static void Digest( const uint8_t *data, size_t size, char *digest )
+{
+  SHA256_CTX    sha;
+  unsigned char d[ SHA256_DIGEST_LENGTH ];
+  size_t        i;
+
+  SHA256_Init( &sha );
+  SHA256_Update( &sha, data, size );
+  SHA256_Final( d, &sha );
+
+  for ( i = 0; i < SHA256_DIGEST_LENGTH; ++i ) {
+    (void) snprintf( &digest[ 2 * i ], 3, "%02x", d[ i ] );
+  }
+}
+
 /*
- * Checks that the last line of the log holds the artifacts.  Each %s of the
- * format, if any, stands for the temporary directory.
+ * Checks that the last line of the log holds the artifacts.  In the
+ * template, @D stands for the temporary directory, @S for the name of the
+ * second member, and @A, @1 and @2 for the hashes of the archive, the first
+ * member and the second member.
  */
 static void CheckArtifacts(
   const NopinionReqReportSarifArtifacts_Context *ctx,
-  const char                                    *format
+  const char *template
 )
 {
-  char        artifacts[ 512 ];
-  char        expected[ 640 ];
+  char        artifacts[ 2048 ];
+  char        expected[ 2176 ];
+  size_t      n = 0;
   const char *last = ctx->out + strlen( ctx->out ) - 1;
 
   while ( last > ctx->out && last[ -1 ] != '\n' ) {
     --last;
   }
 
-  (void)
-    snprintf( artifacts, sizeof( artifacts ), format, ctx->dir, ctx->dir );
+  while ( *template != '\0' ) {
+    const char *digest = NULL;
+
+    if ( template[ 0 ] != '@' ) {
+      artifacts[ n ] = *template;
+      ++n;
+      ++template;
+      continue;
+    }
+
+    switch ( template[ 1 ] ) {
+      case 'D':
+        n += (size_t)
+          snprintf( &artifacts[ n ], sizeof( artifacts ) - n, "%s", ctx->dir );
+        break;
+      case 'S':
+        n += (size_t) snprintf(
+          &artifacts[ n ],
+          sizeof( artifacts ) - n,
+          "%s",
+          ctx->second
+        );
+        break;
+      case 'A':
+        digest = ctx->digest_archive;
+        break;
+      case '1':
+        digest = ctx->digest_1;
+        break;
+      default:
+        digest = ctx->digest_2;
+        break;
+    }
+
+    if ( digest != NULL ) {
+      n += (size_t) snprintf(
+        &artifacts[ n ],
+        sizeof( artifacts ) - n,
+        "\"hashes\":{\"sha-256\":\"%s\"}",
+        digest
+      );
+    }
+
+    template += 2;
+  }
+
+  artifacts[ n ] = '\0';
   (void) snprintf(
     expected,
     sizeof( expected ),
@@ -246,17 +328,14 @@ static void CheckArtifacts(
   T_eq_str( last, expected );
 }
 
-typedef struct {
-  const char  *member;
-  unsigned int index;
-} TxSarifIndex;
-
 /*
- * Checks the artifact location of each result in the order of the results
+ * Checks the artifact index of each result in the order of the results.  The
+ * odd results name the first member and the even results name the second
+ * member.
  */
 static void CheckIndices(
   const NopinionReqReportSarifArtifacts_Context *ctx,
-  const TxSarifIndex                            *indices,
+  const unsigned int                            *indices,
   size_t                                         count
 )
 {
@@ -270,8 +349,8 @@ static void CheckIndices(
       expected,
       sizeof( expected ),
       "\"artifactLocation\":{\"uri\":\"%s\",\"index\":%u}",
-      indices[ i ].member,
-      indices[ i ].index
+      i % 2 == 0 ? "m.o" : ctx->second,
+      indices[ i ]
     );
     s = strstr( s, expected );
     T_assert_not_null( s );
@@ -307,7 +386,8 @@ static void NopinionReqReportSarifArtifacts_Pre_Operands_Prepare(
 
     case NopinionReqReportSarifArtifacts_Pre_Operands_Two: {
       /*
-       * While two file operands name two archives with the same members.
+       * While two file operands name two archives with the same members and
+       * with names of different length.
        */
       ctx->files[ 0 ] = ctx->a;
       ctx->files[ 1 ] = ctx->b;
@@ -344,19 +424,19 @@ static void NopinionReqReportSarifArtifacts_Pre_Members_Prepare(
   switch ( state ) {
     case NopinionReqReportSarifArtifacts_Pre_Members_Distinct: {
       /*
-       * While each archive holds the members m.o and nn.o, each with one
-       * finding.
+       * While each archive holds the members m.o and nn.o with different
+       * content, each with one finding.
        */
-      ctx->second = "nn.o/";
+      ctx->second = "nn.o";
       break;
     }
 
     case NopinionReqReportSarifArtifacts_Pre_Members_Duplicate: {
       /*
-       * While each archive holds two members with the name m.o, each with one
-       * finding.
+       * While each archive holds two members with the name m.o and different
+       * content, each with one finding.
        */
-      ctx->second = "m.o/";
+      ctx->second = "m.o";
       break;
     }
 
@@ -371,103 +451,78 @@ static void NopinionReqReportSarifArtifacts_Post_Artifacts_Check(
 )
 {
   switch ( state ) {
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_OneDistinct: {
+    case NopinionReqReportSarifArtifacts_Post_Artifacts_One: {
       /*
-       * The artifacts of the run shall be the archive, the member m.o with the
-       * parent index 0 and the member nn.o with the parent index 0.
+       * The artifacts of the run shall be the archive, its first member with
+       * the parent index 0 and its second member with the parent index 0.
        */
       CheckArtifacts(
         ctx,
-        "{\"location\":{\"uri\":\"%s/a.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"nn.o\"},\"parentIndex\":0}"
+        "{\"location\":{\"uri\":\"@D/a.a\"},@A},"
+        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0,@1},"
+        "{\"location\":{\"uri\":\"@S\"},\"parentIndex\":0,@2}"
       );
       break;
     }
 
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_OneDuplicate: {
+    case NopinionReqReportSarifArtifacts_Post_Artifacts_Two: {
       /*
-       * The artifacts of the run shall be the archive and the member m.o with
-       * the parent index 0.
+       * The artifacts of the run shall be the first archive, its first and its
+       * second member with the parent index 0, the second archive, and its
+       * first and its second member with the parent index 3.
        */
       CheckArtifacts(
         ctx,
-        "{\"location\":{\"uri\":\"%s/a.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0}"
+        "{\"location\":{\"uri\":\"@D/a.a\"},@A},"
+        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0,@1},"
+        "{\"location\":{\"uri\":\"@S\"},\"parentIndex\":0,@2},"
+        "{\"location\":{\"uri\":\"@D/b.a\"},@A},"
+        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":3,@1},"
+        "{\"location\":{\"uri\":\"@S\"},\"parentIndex\":3,@2}"
       );
       break;
     }
 
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDistinct: {
-      /*
-       * The artifacts of the run shall be the first archive, its members m.o
-       * and nn.o with the parent index 0, the second archive, and its members
-       * m.o and nn.o with the parent index 3.
-       */
-      CheckArtifacts(
-        ctx,
-        "{\"location\":{\"uri\":\"%s/a.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"nn.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"%s/b.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":3},"
-        "{\"location\":{\"uri\":\"nn.o\"},\"parentIndex\":3}"
-      );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDuplicate: {
-      /*
-       * The artifacts of the run shall be the first archive, its member m.o
-       * with the parent index 0, the second archive, and its member m.o with
-       * the parent index 2.
-       */
-      CheckArtifacts(
-        ctx,
-        "{\"location\":{\"uri\":\"%s/a.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"%s/b.a\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":2}"
-      );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDistinct: {
+    case NopinionReqReportSarifArtifacts_Post_Artifacts_Based: {
       /*
        * The artifacts of the run shall be the archive a.a of the URI base id
-       * X, its members m.o and nn.o with the parent index 0, the archive a.a
-       * of the URI base id Y, and its members m.o and nn.o with the parent
-       * index 3.
+       * X, its first and its second member with the parent index 0, the
+       * archive a.a of the URI base id Y, and its first and its second member
+       * with the parent index 3.
        */
       CheckArtifacts(
         ctx,
-        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"X\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"nn.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"Y\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":3},"
-        "{\"location\":{\"uri\":\"nn.o\"},\"parentIndex\":3}"
-      );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDuplicate: {
-      /*
-       * The artifacts of the run shall be the archive a.a of the URI base id
-       * X, its member m.o with the parent index 0, the archive a.a of the URI
-       * base id Y, and its member m.o with the parent index 2.
-       */
-      CheckArtifacts(
-        ctx,
-        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"X\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0},"
-        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"Y\"}},"
-        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":2}"
+        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"X\"},@A},"
+        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0,@1},"
+        "{\"location\":{\"uri\":\"@S\"},\"parentIndex\":0,@2},"
+        "{\"location\":{\"uri\":\"a.a\",\"uriBaseId\":\"Y\"},@A},"
+        "{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":3,@1},"
+        "{\"location\":{\"uri\":\"@S\"},\"parentIndex\":3,@2}"
       );
       break;
     }
 
     case NopinionReqReportSarifArtifacts_Post_Artifacts_NA:
+      break;
+  }
+}
+
+static void NopinionReqReportSarifArtifacts_Post_Hashes_Check(
+  NopinionReqReportSarifArtifacts_Post_Hashes state
+)
+{
+  switch ( state ) {
+    case NopinionReqReportSarifArtifacts_Post_Hashes_Sha256: {
+      /*
+       * The property hashes of each artifact shall hold the SHA-256 message
+       * digest of the archive or of the member in the property sha-256 as a
+       * lower-case hexadecimal string.
+       */
+      /* CheckArtifacts() checks the hashes of the artifacts */
+      break;
+    }
+
+    case NopinionReqReportSarifArtifacts_Post_Hashes_NA:
       break;
   }
 }
@@ -478,71 +533,36 @@ static void NopinionReqReportSarifArtifacts_Post_Indices_Check(
 )
 {
   switch ( state ) {
-    case NopinionReqReportSarifArtifacts_Post_Indices_OneDistinct: {
+    case NopinionReqReportSarifArtifacts_Post_Indices_One: {
       /*
-       * The results shall name the member m.o of the artifact 1 and the member
-       * nn.o of the artifact 2.
+       * The results shall name the first member of the artifact 1 and the
+       * second member of the artifact 2.
        */
-      static const TxSarifIndex indices[] = { { "m.o", 1 }, { "nn.o", 2 } };
+      static const unsigned int indices[] = { 1, 2 };
 
       CheckIndices( ctx, indices, 2 );
       break;
     }
 
-    case NopinionReqReportSarifArtifacts_Post_Indices_OneDuplicate: {
+    case NopinionReqReportSarifArtifacts_Post_Indices_Twice: {
       /*
-       * The results shall name the member m.o of the artifact 1 twice.
+       * The results shall name the first member of the artifact 1, the second
+       * member of the artifact 2, the first member of the artifact 1 and the
+       * second member of the artifact 2.
        */
-      static const TxSarifIndex indices[] = { { "m.o", 1 }, { "m.o", 1 } };
-
-      CheckIndices( ctx, indices, 2 );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Indices_TwiceDistinct: {
-      /*
-       * The results shall name the member m.o of the artifact 1, the member
-       * nn.o of the artifact 2, the member m.o of the artifact 1 and the
-       * member nn.o of the artifact 2.
-       */
-      static const TxSarifIndex indices[] =
-        { { "m.o", 1 }, { "nn.o", 2 }, { "m.o", 1 }, { "nn.o", 2 } };
+      static const unsigned int indices[] = { 1, 2, 1, 2 };
 
       CheckIndices( ctx, indices, 4 );
       break;
     }
 
-    case NopinionReqReportSarifArtifacts_Post_Indices_TwiceDuplicate: {
+    case NopinionReqReportSarifArtifacts_Post_Indices_Two: {
       /*
-       * The results shall name the member m.o of the artifact 1 four times.
+       * The results shall name the first member of the artifact 1, the second
+       * member of the artifact 2, the first member of the artifact 4 and the
+       * second member of the artifact 5.
        */
-      static const TxSarifIndex indices[] =
-        { { "m.o", 1 }, { "m.o", 1 }, { "m.o", 1 }, { "m.o", 1 } };
-
-      CheckIndices( ctx, indices, 4 );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Indices_TwoDistinct: {
-      /*
-       * The results shall name the member m.o of the artifact 1, the member
-       * nn.o of the artifact 2, the member m.o of the artifact 4 and the
-       * member nn.o of the artifact 5.
-       */
-      static const TxSarifIndex indices[] =
-        { { "m.o", 1 }, { "nn.o", 2 }, { "m.o", 4 }, { "nn.o", 5 } };
-
-      CheckIndices( ctx, indices, 4 );
-      break;
-    }
-
-    case NopinionReqReportSarifArtifacts_Post_Indices_TwoDuplicate: {
-      /*
-       * The results shall name the member m.o of the artifact 1 twice and the
-       * member m.o of the artifact 3 twice.
-       */
-      static const TxSarifIndex indices[] =
-        { { "m.o", 1 }, { "m.o", 1 }, { "m.o", 3 }, { "m.o", 3 } };
+      static const unsigned int indices[] = { 1, 2, 4, 5 };
 
       CheckIndices( ctx, indices, 4 );
       break;
@@ -614,29 +634,38 @@ static void NopinionReqReportSarifArtifacts_Action(
 )
 {
   TxImage     image;
-  uint8_t     buf[ 4096 ];
-  size_t      size;
+  uint8_t     buf_1[ 4096 ];
+  uint8_t     buf_2[ 4096 ];
+  size_t      size_1;
+  size_t      size_2;
+  char        name[ 17 ];
   char       *argv[ 14 ];
   int         argc = 0;
   size_t      i;
   const char *names[ 2 ];
+  TxArchive   archive;
 
   TxImageInit( &image );
   TxAppend( &image, TxSt() );
   TxAppend( &image, TxAdd() );
   TxAppend( &image, TxSt() );
   TxAppend( &image, TxLd() );
-  size = TxBuildElf( &image, buf, sizeof( buf ) );
+  size_1 = TxBuildElf( &image, buf_1, sizeof( buf_1 ) );
+  TxAppend( &image, TxNop() );
+  size_2 = TxBuildElf( &image, buf_2, sizeof( buf_2 ) );
+  (void) snprintf( name, sizeof( name ), "%s/", ctx->second );
+  TxArchiveInit( &archive );
+  TxArchiveAdd( &archive, "m.o/", buf_1, size_1, 0 );
+  TxArchiveAdd( &archive, name, buf_2, size_2, 0 );
+  Digest( archive.buf, archive.size, ctx->digest_archive );
+  Digest( buf_1, size_1, ctx->digest_1 );
+  Digest( buf_2, size_2, ctx->digest_2 );
   names[ 0 ] = ctx->files[ 0 ];
   names[ 1 ] = ctx->files[ 1 ];
 
   for ( i = 0; i < 2 && names[ i ] != NULL; ++i ) {
-    TxArchive archive;
-    FILE     *f;
+    FILE *f;
 
-    TxArchiveInit( &archive );
-    TxArchiveAdd( &archive, "m.o/", buf, size, 0 );
-    TxArchiveAdd( &archive, ctx->second, buf, size, 0 );
     f = fopen( names[ i ], "wb" );
     T_assert_not_null( f );
     T_assert_eq_sz( fwrite( archive.buf, 1, archive.size, f ), archive.size );
@@ -680,27 +709,23 @@ static void NopinionReqReportSarifArtifacts_Cleanup(
 
 static const NopinionReqReportSarifArtifacts_Entry
 NopinionReqReportSarifArtifacts_Entries[] = {
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_OneDistinct,
-    NopinionReqReportSarifArtifacts_Post_Indices_OneDistinct },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_OneDuplicate,
-    NopinionReqReportSarifArtifacts_Post_Indices_OneDuplicate },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_OneDistinct,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwiceDistinct },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_OneDuplicate,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwiceDuplicate },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDistinct,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwoDistinct },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_TwoDuplicate,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwoDuplicate },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDistinct,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwoDistinct },
-  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_BasedDuplicate,
-    NopinionReqReportSarifArtifacts_Post_Indices_TwoDuplicate }
+  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_One,
+    NopinionReqReportSarifArtifacts_Post_Hashes_Sha256,
+    NopinionReqReportSarifArtifacts_Post_Indices_One },
+  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_One,
+    NopinionReqReportSarifArtifacts_Post_Hashes_Sha256,
+    NopinionReqReportSarifArtifacts_Post_Indices_Twice },
+  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_Two,
+    NopinionReqReportSarifArtifacts_Post_Hashes_Sha256,
+    NopinionReqReportSarifArtifacts_Post_Indices_Two },
+  { 0, 0, 0, NopinionReqReportSarifArtifacts_Post_Artifacts_Based,
+    NopinionReqReportSarifArtifacts_Post_Hashes_Sha256,
+    NopinionReqReportSarifArtifacts_Post_Indices_Two }
 };
 
 static const uint8_t
 NopinionReqReportSarifArtifacts_Map[] = {
-  0, 1, 2, 3, 4, 5, 6, 7
+  0, 0, 1, 1, 2, 2, 3, 3
 };
 
 /* clang-format on */
@@ -764,6 +789,9 @@ static void NopinionReqReportSarifArtifacts_TestVariant(
   NopinionReqReportSarifArtifacts_Post_Artifacts_Check(
     ctx,
     ctx->Map.entry.Post_Artifacts
+  );
+  NopinionReqReportSarifArtifacts_Post_Hashes_Check(
+    ctx->Map.entry.Post_Hashes
   );
   NopinionReqReportSarifArtifacts_Post_Indices_Check(
     ctx,

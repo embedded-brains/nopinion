@@ -436,6 +436,23 @@ const char *TxMain( int argc, char **argv, int *status )
   return report_buffer;
 }
 
+const char *TxRemoveHashes( const char *log )
+{
+  static const char prefix[] = ",\"hashes\":{\"sha-256\":\"";
+  char             *s = (char *) log;
+  char             *p;
+
+  while ( ( p = strstr( s, prefix ) ) != NULL ) {
+    size_t n = sizeof( prefix ) - 1 + 64 + 2;
+
+    T_assert_eq_int( strncmp( p + n - 2, "\"}", 2 ), 0 );
+    memmove( p, p + n, strlen( p + n ) + 1 );
+    s = p;
+  }
+
+  return log;
+}
+
 const char *TxErrors( void )
 {
   return error_buffer;

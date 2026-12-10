@@ -1742,7 +1742,7 @@ static void NopinionReqReportSarifLog_Action(
     TxFailMallocAfter( ctx->fail_skip );
   }
 
-  ctx->out = TxMain( argc, argv, &ctx->status );
+  ctx->out = TxRemoveHashes( TxMain( argc, argv, &ctx->status ) );
   ctx->err = TxErrors();
   TxFailNext( 0 );
 }

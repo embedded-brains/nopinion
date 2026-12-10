@@ -132,6 +132,12 @@ const char *TxCheckFile( const char *file, unsigned int notes );
 /* Runs nopinion_main() and returns its standard output */
 const char *TxMain( int argc, char **argv, int *status );
 
+/*
+ * Removes each property hashes of an artifact from the log in place and
+ * returns the log.
+ */
+const char *TxRemoveHashes( const char *log );
+
 /* Returns the error output of the last check */
 const char *TxErrors( void );
 
