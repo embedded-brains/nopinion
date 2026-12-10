@@ -21,7 +21,9 @@ specification drives the code. Each behaviour has a requirement item below
 
 `make generate` needs a Python environment with specware and the `rtems`
 repository as a sibling directory. `specitems.yml` loads `../rtems/spec`
-for the glossary, the reference items and the item types.
+for the glossary, the reference items and the item types. The export
+writes the tests to `../nopinion/tests/`, so the directory of the checkout
+has the name `nopinion`.
 
 Run `make check` and `make coverage` before each commit. Run
 `uvx reuse lint` after you add a file.
