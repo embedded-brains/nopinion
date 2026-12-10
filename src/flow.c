@@ -30,11 +30,30 @@ typedef struct {
 
 long next_index( const section_context *ctx, long i )
 {
+  if ( i >= ctx->count ) {
+    return ctx->far[ i - ctx->count ].next;
+  }
+
   if ( i < 0 || i + 1 >= ctx->count ) {
     return UNKNOWN;
   }
 
   return i + 1;
+}
+
+static const insn_info no_info;
+
+const insn_info *info_of( const section_context *ctx, long i )
+{
+  if ( i < 0 ) {
+    return &no_info;
+  }
+
+  if ( i >= ctx->count ) {
+    return &ctx->far[ i - ctx->count ].info;
+  }
+
+  return &ctx->info[ i ];
 }
 
 static state make_state( long pc, long npc, bool annulled )
@@ -57,9 +76,9 @@ static int step( const section_context *ctx, state s, state *next )
     return 1;
   }
 
-  info = &ctx->info[ s.pc ];
+  info = info_of( ctx, s.pc );
   flags = info->flags;
-  target = ctx->target[ s.pc ];
+  target = target_of( ctx, s.pc );
 
   if ( ( flags & F_BRANCH ) != 0 ) {
     uint32_t cond = ( insn_word( ctx, s.pc ) >> 25 ) & 0xf;
@@ -91,13 +110,6 @@ static int step( const section_context *ctx, state s, state *next )
   }
 
   return 1;
-}
-
-static const insn_info no_info;
-
-const insn_info *info_of( const section_context *ctx, long i )
-{
-  return i < 0 ? &no_info : &ctx->info[ i ];
 }
 
 uint32_t flags_of( const section_context *ctx, long i )

@@ -44,7 +44,7 @@ static match match_0012( const section_context *ctx, const long *p )
   }
 
   /* Sequence B: FP operation at the branch target */
-  target = ctx->target[ branch ];
+  target = target_of( ctx, branch );
 
   if ( target == UNKNOWN ) {
     return MATCH_POSSIBLE;

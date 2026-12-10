@@ -58,7 +58,7 @@ of the `rtems` item.
 
 | Concept | Where |
 | --- | --- |
-| ELF files and `ar` archives | `src/elf.c` |
+| ELF files, `ar` archives and the targets of relocated CALL instructions | `src/elf.c` |
 | instruction classes as flags | `src/decode.c`, flags `F_*` in `src/nopinion.h` |
 | the flow through delay slots, annulled slots and branch targets | `src/flow.c` |
 | sequence checks over a path of the flow | the table `sequence_checks` in `src/flow.c` |
@@ -70,7 +70,8 @@ of the `rtems` item.
 
 A finding is *definite* when the instructions decide it. It is *possible*
 when it needs an unknown instruction. The end of a section and a relocated
-target are unknown. With `-i`, the target of JMPL, RETT and trap always is
+target are unknown, unless `input-call-targets.yml` resolves the target of a
+relocated CALL. With `-i`, the target of JMPL, RETT and trap always is
 unknown as well. Other tools
 read the report line, so its form belongs to the specification.
 

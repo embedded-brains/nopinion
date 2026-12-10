@@ -98,6 +98,18 @@ typedef struct {
   const char *name;
 } symbol;
 
+/*
+ * An instruction at the target of a relocated CALL in another code section.
+ * Its index in the section context is the instruction count of the section
+ * plus its index in the array of these instructions.
+ */
+typedef struct {
+  insn_info info;
+  uint32_t  word;
+  uint32_t  offset;
+  long      next;
+} far_insn;
+
 typedef struct {
   const char    *file;
   const char    *member;
@@ -114,6 +126,8 @@ typedef struct {
   long          *target;
   symbol        *symbols;
   size_t         symbol_count;
+  far_insn      *far;
+  long           far_count;
 } section_context;
 
 /*
@@ -205,7 +219,26 @@ static inline uint16_t get_be16( const uint8_t *p )
 
 static inline uint32_t insn_word( const section_context *ctx, long i )
 {
-  return get_be32( ctx->code + 4 * i );
+  if ( i < ctx->count ) {
+    return get_be32( ctx->code + 4 * i );
+  }
+
+  return ctx->far[ i - ctx->count ].word;
+}
+
+/* Returns the offset of the instruction in its code section */
+static inline uint32_t insn_offset( const section_context *ctx, long i )
+{
+  if ( i < ctx->count ) {
+    return (uint32_t) ( 4 * i );
+  }
+
+  return ctx->far[ i - ctx->count ].offset;
+}
+
+static inline long target_of( const section_context *ctx, long i )
+{
+  return i < ctx->count ? ctx->target[ i ] : UNKNOWN;
 }
 
 /* decode.c */

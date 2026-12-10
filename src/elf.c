@@ -32,7 +32,20 @@
 
 #define STT_FUNC 2
 
+#define SHN_UNDEF 0
+
 #define SHN_LORESERVE 0xff00
+
+#define STB_LOCAL 0
+
+#define STB_GLOBAL 1
+
+#define STB_WEAK 2
+
+#define R_SPARC_WDISP30 7
+
+/* The instructions of a target which a path may reach after the CALL */
+#define FAR_WINDOW ( PATH_LENGTH - 1 )
 
 static int compare_symbols( const void *a, const void *b )
 {
@@ -46,14 +59,49 @@ static int compare_symbols( const void *a, const void *b )
   return strcmp( sa->name, sb->name );
 }
 
+/*
+ * A definition of a global or weak symbol by a member of an archive.  The
+ * code is NULL, if a CALL to the symbol has an unknown target.
+ */
 typedef struct {
-  const uint8_t *data;
-  size_t         size;
-  size_t         offset;
-  const char    *file;
-  const char    *member;
-  size_t         member_length;
+  const char    *name;
+  size_t         name_length;
+  uint32_t       hash;
+  const uint8_t *code;
+  uint32_t       size;
+  uint32_t       value;
+} definition;
+
+/*
+ * The open addressing hash table of the definitions of an archive.  The
+ * first definition of a name in the order of the members stays in the
+ * table.  The capacity is zero or a power of two.  After an allocation
+ * failure, the table takes no further definition.
+ */
+typedef struct {
+  definition *slots;
+  size_t      capacity;
+  size_t      count;
+  bool        exhausted;
+} definition_table;
+
+typedef struct {
+  const uint8_t          *data;
+  size_t                  size;
+  size_t                  offset;
+  const char             *file;
+  const char             *member;
+  size_t                  member_length;
+  const definition_table *definitions;
 } elf_input;
+
+/* The symbol table of an ELF file and its string table */
+typedef struct {
+  const uint8_t *symbols;
+  uint32_t       count;
+  const char    *strings;
+  uint32_t       strings_size;
+} symbol_table;
 
 static const uint8_t *section_header( const elf_input *in, uint32_t index )
 {
@@ -68,6 +116,65 @@ static bool in_bounds( const elf_input *in, uint32_t offset, uint32_t size )
   return offset <= in->size && size <= in->size - offset;
 }
 
+/*
+ * Reads the symbol table of the section header index and returns true, if
+ * the table and its string table are inside the file.
+ */
+static bool read_symbol_table(
+  const elf_input *in,
+  uint16_t         shnum,
+  uint32_t         index,
+  symbol_table    *table
+)
+{
+  const uint8_t *sh;
+  const uint8_t *strsh;
+  uint32_t       off;
+  uint32_t       size;
+  uint32_t       stroff;
+  uint32_t       strsize;
+
+  if ( index >= shnum ) {
+    return false;
+  }
+
+  sh = section_header( in, index );
+
+  if ( get_be32( sh + 4 ) != SHT_SYMTAB || get_be32( sh + 24 ) >= shnum ) {
+    return false;
+  }
+
+  off = get_be32( sh + 16 );
+  size = get_be32( sh + 20 );
+  strsh = section_header( in, get_be32( sh + 24 ) );
+  stroff = get_be32( strsh + 16 );
+  strsize = get_be32( strsh + 20 );
+
+  if ( !in_bounds( in, off, size ) || !in_bounds( in, stroff, strsize ) ) {
+    return false;
+  }
+
+  table->symbols = in->data + off;
+  table->count = size / 16;
+  table->strings = (const char *) in->data + stroff;
+  table->strings_size = strsize;
+  return true;
+}
+
+/* Returns the index of the first symbol table, or the section count */
+static uint32_t find_symbol_table( const elf_input *in, uint16_t shnum )
+{
+  uint32_t s;
+
+  for ( s = 0; s < shnum; ++s ) {
+    if ( get_be32( section_header( in, s ) + 4 ) == SHT_SYMTAB ) {
+      break;
+    }
+  }
+
+  return s;
+}
+
 static void collect_symbols(
   const elf_input *in,
   uint16_t         shnum,
@@ -75,74 +182,374 @@ static void collect_symbols(
   section_context *ctx
 )
 {
-  uint32_t s;
+  symbol_table table;
+  uint32_t     k;
 
   ctx->symbols = NULL;
   ctx->symbol_count = 0;
 
-  for ( s = 0; s < shnum; ++s ) {
-    const uint8_t *sh = section_header( in, s );
-    const uint8_t *strsh;
-    uint32_t       off;
-    uint32_t       size;
-    uint32_t       stroff;
-    uint32_t       strsize;
-    uint32_t       n;
-    uint32_t       k;
+  if ( !read_symbol_table(
+         in,
+         shnum,
+         find_symbol_table( in, shnum ),
+         &table
+       ) ) {
+    return;
+  }
 
-    if ( get_be32( sh + 4 ) != SHT_SYMTAB ) {
+  ctx->symbols = malloc( sizeof( *ctx->symbols ) * ( table.count + 1 ) );
+
+  if ( ctx->symbols == NULL ) {
+    return;
+  }
+
+  for ( k = 0; k < table.count; ++k ) {
+    const uint8_t *sym = table.symbols + 16 * k;
+    uint32_t       name = get_be32( sym );
+    uint8_t        type = sym[ 12 ] & 0xf;
+    uint16_t       shndx = get_be16( sym + 14 );
+
+    if (
+      shndx != text_index || name == 0 || name >= table.strings_size ||
+      ( type != STT_FUNC && type != STT_NOTYPE )
+    ) {
       continue;
     }
 
-    off = get_be32( sh + 16 );
-    size = get_be32( sh + 20 );
+    ctx->symbols[ ctx->symbol_count ].value = get_be32( sym + 4 );
+    ctx->symbols[ ctx->symbol_count ].name = table.strings + name;
+    ++ctx->symbol_count;
+  }
 
-    if ( get_be32( sh + 24 ) >= shnum ) {
-      return;
+  qsort(
+    ctx->symbols,
+    ctx->symbol_count,
+    sizeof( *ctx->symbols ),
+    compare_symbols
+  );
+}
+
+/*
+ * Returns true, if the section of the index is a code section inside the
+ * file, and returns its content and size.
+ */
+static bool code_section(
+  const elf_input *in,
+  uint16_t         shnum,
+  uint32_t         index,
+  const uint8_t  **code,
+  uint32_t        *size
+)
+{
+  const uint8_t *sh;
+
+  if ( index >= shnum ) {
+    return false;
+  }
+
+  sh = section_header( in, index );
+
+  if (
+    get_be32( sh + 4 ) != SHT_PROGBITS ||
+    ( get_be32( sh + 8 ) & SHF_EXECINSTR ) == 0 ||
+    !in_bounds( in, get_be32( sh + 16 ), get_be32( sh + 20 ) )
+  ) {
+    return false;
+  }
+
+  *code = in->data + get_be32( sh + 16 );
+  *size = get_be32( sh + 20 );
+  return true;
+}
+
+/* The 32-bit FNV-1a hash of the name */
+static uint32_t hash_name( const char *name, size_t n )
+{
+  uint32_t h = 2166136261U;
+  size_t   i;
+
+  for ( i = 0; i < n; ++i ) {
+    h = ( h ^ (uint8_t) name[ i ] ) * 16777619U;
+  }
+
+  return h;
+}
+
+/* Returns the slot of the name, or the empty slot which ends its probe */
+static definition *find_slot(
+  definition *slots,
+  size_t      capacity,
+  const char *name,
+  size_t      n,
+  uint32_t    hash
+)
+{
+  size_t i = hash & ( capacity - 1 );
+
+  while (
+    slots[ i ].name != NULL &&
+    ( slots[ i ].name_length != n || memcmp( slots[ i ].name, name, n ) != 0 )
+  ) {
+    i = ( i + 1 ) & ( capacity - 1 );
+  }
+
+  return &slots[ i ];
+}
+
+/* Returns false, if no memory is available */
+static bool grow_definitions( definition_table *table )
+{
+  size_t      capacity = table->capacity == 0 ? 256 : 2 * table->capacity;
+  definition *slots = calloc( capacity, sizeof( *slots ) );
+  size_t      i;
+
+  if ( slots == NULL ) {
+    return false;
+  }
+
+  for ( i = 0; i < table->capacity; ++i ) {
+    const definition *d = &table->slots[ i ];
+
+    if ( d->name != NULL ) {
+      *find_slot( slots, capacity, d->name, d->name_length, d->hash ) = *d;
     }
+  }
 
-    strsh = section_header( in, get_be32( sh + 24 ) );
-    stroff = get_be32( strsh + 16 );
-    strsize = get_be32( strsh + 20 );
+  free( table->slots );
+  table->slots = slots;
+  table->capacity = capacity;
+  return true;
+}
 
-    if ( !in_bounds( in, off, size ) || !in_bounds( in, stroff, strsize ) ) {
-      return;
-    }
+static const definition *find_definition(
+  const definition_table *table,
+  const char             *name,
+  size_t                  n
+)
+{
+  const definition *d;
 
-    n = size / 16;
-    ctx->symbols = malloc( sizeof( *ctx->symbols ) * ( n + 1 ) );
+  if ( table == NULL || table->capacity == 0 ) {
+    return NULL;
+  }
 
-    if ( ctx->symbols == NULL ) {
-      return;
-    }
+  d = find_slot(
+    table->slots,
+    table->capacity,
+    name,
+    n,
+    hash_name( name, n )
+  );
+  return d->name != NULL ? d : NULL;
+}
 
-    for ( k = 0; k < n; ++k ) {
-      const uint8_t *sym = in->data + off + 16 * k;
-      uint32_t       name = get_be32( sym );
-      uint8_t        type = sym[ 12 ] & 0xf;
-      uint16_t       shndx = get_be16( sym + 14 );
+/* Returns the length of the symbol name, or zero for an invalid name */
+static size_t symbol_name(
+  const symbol_table *table,
+  const uint8_t      *sym,
+  const char        **name
+)
+{
+  uint32_t offset = get_be32( sym );
 
-      if (
-        shndx != text_index || name == 0 || name >= strsize ||
-        ( type != STT_FUNC && type != STT_NOTYPE )
-      ) {
-        continue;
-      }
+  if ( offset >= table->strings_size ) {
+    return 0;
+  }
 
-      ctx->symbols[ ctx->symbol_count ].value = get_be32( sym + 4 );
-      ctx->symbols[ ctx->symbol_count ].name = (const char *) in->data +
-                                               stroff + name;
-      ++ctx->symbol_count;
-    }
+  *name = table->strings + offset;
+  return strnlen( *name, table->strings_size - offset );
+}
 
-    qsort(
-      ctx->symbols,
-      ctx->symbol_count,
-      sizeof( *ctx->symbols ),
-      compare_symbols
-    );
+static uint16_t elf_section_count( const elf_input *in );
+
+/* Adds the global and weak definitions of the ELF file to the table */
+static void collect_definitions( const elf_input *in, void *arg )
+{
+  definition_table *table = arg;
+  uint16_t          shnum = elf_section_count( in );
+  symbol_table      symtab;
+  uint32_t          k;
+
+  if (
+    table->exhausted ||
+    !read_symbol_table( in, shnum, find_symbol_table( in, shnum ), &symtab )
+  ) {
     return;
   }
+
+  for ( k = 0; k < symtab.count; ++k ) {
+    const uint8_t *sym = symtab.symbols + 16 * k;
+    uint8_t        bind = sym[ 12 ] >> 4;
+    uint16_t       shndx = get_be16( sym + 14 );
+    const char    *name;
+    size_t         n = symbol_name( &symtab, sym, &name );
+    uint32_t       hash;
+    definition    *d;
+
+    if (
+      ( bind != STB_GLOBAL && bind != STB_WEAK ) || shndx == SHN_UNDEF ||
+      shndx >= SHN_LORESERVE || n == 0
+    ) {
+      continue;
+    }
+
+    if (
+      2 * ( table->count + 1 ) > table->capacity && !grow_definitions( table )
+    ) {
+      table->exhausted = true;
+      return;
+    }
+
+    hash = hash_name( name, n );
+    d = find_slot( table->slots, table->capacity, name, n, hash );
+
+    if ( d->name != NULL ) {
+      continue;
+    }
+
+    d->name = name;
+    d->name_length = n;
+    d->hash = hash;
+    d->code = NULL;
+    d->value = get_be32( sym + 4 );
+    ++table->count;
+
+    if ( bind == STB_GLOBAL ) {
+      (void) code_section( in, shnum, shndx, &d->code, &d->size );
+    }
+  }
+}
+
+/*
+ * Appends the instructions at the offset of the code to the far
+ * instructions and returns the index of the first one.  Returns UNKNOWN, if
+ * the offset is outside the code or no memory is available.
+ */
+static long add_far_target(
+  section_context *ctx,
+  size_t           far_capacity,
+  const uint8_t   *code,
+  uint32_t         size,
+  uint32_t         offset
+)
+{
+  long first = ctx->far_count;
+  long n;
+  long k;
+
+  if ( offset % 4 != 0 || offset >= size ) {
+    return UNKNOWN;
+  }
+
+  n = (long) ( ( size - offset ) / 4 );
+
+  if ( n > FAR_WINDOW ) {
+    n = FAR_WINDOW;
+  }
+
+  /*
+   * The capacity covers a window for each instruction of the section, since
+   * mark_relocations() resolves only the first relocation of an instruction.
+   * The allocation fails, if the size in bytes exceeds SIZE_MAX.
+   */
+  if ( ctx->far == NULL ) {
+    ctx->far = calloc( far_capacity, sizeof( *ctx->far ) );
+
+    if ( ctx->far == NULL ) {
+      return UNKNOWN;
+    }
+  }
+
+  for ( k = 0; k < n; ++k ) {
+    far_insn *f = &ctx->far[ first + k ];
+
+    f->word = get_be32( code + offset + 4 * k );
+    f->offset = offset + (uint32_t) ( 4 * k );
+    f->next = k + 1 < n ? ctx->count + first + k + 1 : UNKNOWN;
+  }
+
+  ctx->far_count = first + n;
+  return ctx->count + first;
+}
+
+/*
+ * Returns the index of the target of a CALL with the relocation against the
+ * symbol plus the addend, or UNKNOWN.  A local symbol and a global symbol
+ * defined by the file resolve in the file.  An undefined symbol resolves
+ * through the definitions of the archive.
+ */
+static long resolve_call(
+  const elf_input *in,
+  uint16_t         shnum,
+  uint32_t         text_index,
+  section_context *ctx,
+  size_t           far_capacity,
+  uint32_t         symtab_index,
+  uint32_t         sym_index,
+  uint32_t         addend
+)
+{
+  symbol_table   symtab;
+  const uint8_t *sym;
+  uint8_t        bind;
+  uint16_t       shndx;
+  const uint8_t *code;
+  uint32_t       size;
+  uint32_t       offset;
+
+  if (
+    !read_symbol_table( in, shnum, symtab_index, &symtab ) ||
+    sym_index >= symtab.count
+  ) {
+    return UNKNOWN;
+  }
+
+  sym = symtab.symbols + 16 * sym_index;
+  bind = sym[ 12 ] >> 4;
+  shndx = get_be16( sym + 14 );
+
+  if ( shndx == SHN_UNDEF ) {
+    const char       *name;
+    size_t            n = symbol_name( &symtab, sym, &name );
+    const definition *d;
+
+    if ( n == 0 ) {
+      return UNKNOWN;
+    }
+
+    d = find_definition( in->definitions, name, n );
+
+    if ( d == NULL || d->code == NULL ) {
+      return UNKNOWN;
+    }
+
+    return add_far_target(
+      ctx,
+      far_capacity,
+      d->code,
+      d->size,
+      d->value + addend
+    );
+  }
+
+  if (
+    ( bind != STB_LOCAL && bind != STB_GLOBAL ) ||
+    !code_section( in, shnum, shndx, &code, &size )
+  ) {
+    return UNKNOWN;
+  }
+
+  offset = get_be32( sym + 4 ) + addend;
+
+  if ( shndx != text_index ) {
+    return add_far_target( ctx, far_capacity, code, size, offset );
+  }
+
+  if ( offset % 4 != 0 || offset / 4 >= (uint32_t) ctx->count ) {
+    return UNKNOWN;
+  }
+
+  return (long) ( offset / 4 );
 }
 
 static void mark_relocations(
@@ -152,93 +559,130 @@ static void mark_relocations(
   section_context *ctx
 )
 {
+  /* A CALL with exactly one relocation has a window at its target */
+  size_t   far_capacity = FAR_WINDOW * (size_t) ctx->count;
   uint32_t s;
 
   for ( s = 0; s < shnum; ++s ) {
     const uint8_t *sh = section_header( in, s );
     uint32_t       type = get_be32( sh + 4 );
+    bool           rela = type == SHT_RELA;
     uint32_t       off;
     uint32_t       size;
     uint32_t       entsize;
     uint32_t       k;
 
-    if (
-      ( type != SHT_RELA && type != SHT_REL ) ||
-      get_be32( sh + 28 ) != text_index
-    ) {
+    if ( ( !rela && type != SHT_REL ) || get_be32( sh + 28 ) != text_index ) {
       continue;
     }
 
     off = get_be32( sh + 16 );
     size = get_be32( sh + 20 );
-    entsize = type == SHT_RELA ? 12 : 8;
+    entsize = rela ? 12 : 8;
 
     if ( !in_bounds( in, off, size ) ) {
       continue;
     }
 
     for ( k = 0; k + entsize <= size; k += entsize ) {
-      uint32_t r_offset = get_be32( in->data + off + k );
-      long     i = (long) ( r_offset / 4 );
+      const uint8_t *r = in->data + off + k;
+      long           i = (long) ( get_be32( r ) / 4 );
+      uint32_t       info = get_be32( r + 4 );
 
-      if ( i < ctx->count ) {
-        ctx->info[ i ].flags |= F_RELOC;
+      if ( i >= ctx->count ) {
+        continue;
+      }
+
+      if ( ( ctx->info[ i ].flags & F_RELOC ) != 0 ) {
+        /* A second relocation makes the target ambiguous */
+        ctx->target[ i ] = UNKNOWN;
+        continue;
+      }
+
+      ctx->info[ i ].flags |= F_RELOC;
+
+      /* An SHT_REL section of SPARC holds no CALL relocation */
+      if ( rela && ctx->relocatable && ( info & 0xff ) == R_SPARC_WDISP30 ) {
+        ctx->target[ i ] = resolve_call(
+          in,
+          shnum,
+          text_index,
+          ctx,
+          far_capacity,
+          get_be32( sh + 24 ),
+          info >> 8,
+          get_be32( r + 8 )
+        );
       }
     }
   }
 }
 
-static void check_elf( const elf_input *in )
+static const char *header_error( const elf_input *in )
 {
   const uint8_t *d = in->data;
-  uint16_t       type;
   uint16_t       machine;
   uint16_t       shnum;
-  uint16_t       shstrndx;
-  uint32_t       shoff;
   uint16_t       shentsize;
+
+  if ( in->size < 52 || memcmp( d, "\177ELF", 4 ) != 0 ) {
+    return "not an ELF file";
+  }
+
+  if ( d[ 4 ] != 1 || d[ 5 ] != 2 ) {
+    return "not an ELF32 big-endian file";
+  }
+
+  machine = get_be16( d + 18 );
+
+  if ( machine != EM_SPARC && machine != EM_SPARC32PLUS ) {
+    return "not a SPARC ELF file";
+  }
+
+  shentsize = get_be16( d + 46 );
+  shnum = get_be16( d + 48 );
+
+  if (
+    shnum != 0 &&
+    ( shentsize < 40 ||
+      !in_bounds( in, get_be32( d + 32 ), (uint32_t) shnum * shentsize ) ||
+      get_be16( d + 50 ) >= shnum )
+  ) {
+    return "bad section headers";
+  }
+
+  return NULL;
+}
+
+/* Returns the section count of a valid ELF file, otherwise zero */
+static uint16_t elf_section_count( const elf_input *in )
+{
+  return header_error( in ) == NULL ? get_be16( in->data + 48 ) : 0;
+}
+
+static void check_elf( const elf_input *in, void *arg )
+{
+  const uint8_t *d = in->data;
+  const char    *err = header_error( in );
+  uint16_t       shnum;
+  uint16_t       shstrndx;
   const uint8_t *strsh;
   uint32_t       stroff;
   uint32_t       strsize;
   uint32_t       s;
+  long           i;
 
-  if ( in->size < 52 || memcmp( d, "\177ELF", 4 ) != 0 ) {
-    error( in->file, in->member, in->member_length, "not an ELF file" );
+  (void) arg;
+
+  if ( err != NULL ) {
+    error( in->file, in->member, in->member_length, err );
     return;
   }
 
-  if ( d[ 4 ] != 1 || d[ 5 ] != 2 ) {
-    error(
-      in->file,
-      in->member,
-      in->member_length,
-      "not an ELF32 big-endian file"
-    );
-    return;
-  }
-
-  type = get_be16( d + 16 );
-  machine = get_be16( d + 18 );
-
-  if ( machine != EM_SPARC && machine != EM_SPARC32PLUS ) {
-    error( in->file, in->member, in->member_length, "not a SPARC ELF file" );
-    return;
-  }
-
-  shoff = get_be32( d + 32 );
-  shentsize = get_be16( d + 46 );
   shnum = get_be16( d + 48 );
   shstrndx = get_be16( d + 50 );
 
   if ( shnum == 0 ) {
-    return;
-  }
-
-  if (
-    shentsize < 40 || !in_bounds( in, shoff, (uint32_t) shnum * shentsize ) ||
-    shstrndx >= shnum
-  ) {
-    error( in->file, in->member, in->member_length, "bad section headers" );
     return;
   }
 
@@ -278,7 +722,7 @@ static void check_elf( const elf_input *in )
     ctx.file_offset = off;
     ctx.member_offset = in->offset;
     ctx.alignment = get_be32( sh + 32 );
-    ctx.relocatable = type == ET_REL;
+    ctx.relocatable = get_be16( d + 16 ) == ET_REL;
     ctx.code = d + off;
     ctx.count = (long) ( size / 4 );
     ctx.info = calloc( (size_t) ctx.count, sizeof( *ctx.info ) );
@@ -291,9 +735,17 @@ static void check_elf( const elf_input *in )
       return;
     }
 
+    ctx.far = NULL;
+    ctx.far_count = 0;
+
+    for ( i = 0; i < ctx.count; ++i ) {
+      ctx.target[ i ] = UNKNOWN;
+    }
+
     mark_relocations( in, shnum, s, &ctx );
     collect_symbols( in, shnum, s, &ctx );
     check_section( &ctx );
+    free( ctx.far );
     free( ctx.symbols );
     free( ctx.info );
     free( ctx.target );
@@ -311,19 +763,35 @@ static size_t member_name_length( const char *name, size_t max )
   return n;
 }
 
-static void check_archive( const char *file, const uint8_t *data, size_t size )
+typedef void ( *member_visitor )( const elf_input *in, void *arg );
+
+/*
+ * Visits each member of the archive which is no symbol table and no long
+ * name table.  Reports the errors of the archive, if report is true.
+ */
+static void visit_members(
+  const char    *file,
+  const uint8_t *data,
+  size_t         size,
+  bool           report,
+  member_visitor visit,
+  void          *arg
+)
 {
   size_t      pos = 8;
   const char *long_names = NULL;
   size_t      long_names_size = 0;
+  elf_input   in;
+
+  in.file = file;
+  in.definitions = arg;
 
   while ( pos + 60 <= size ) {
     const char   *hdr = (const char *) data + pos;
     char          size_text[ 11 ];
     unsigned long member_size;
-    const char   *name = hdr;
-    size_t        name_length;
-    elf_input     in;
+    const char   *name = NULL;
+    size_t        name_length = 0;
 
     memcpy( size_text, hdr + 48, 10 );
     size_text[ 10 ] = '\0';
@@ -331,7 +799,10 @@ static void check_archive( const char *file, const uint8_t *data, size_t size )
     pos += 60;
 
     if ( member_size > size - pos ) {
-      error( file, NULL, 0, "truncated archive" );
+      if ( report ) {
+        error( file, NULL, 0, "truncated archive" );
+      }
+
       return;
     }
 
@@ -339,35 +810,48 @@ static void check_archive( const char *file, const uint8_t *data, size_t size )
       long_names = (const char *) data + pos;
       long_names_size = member_size;
     } else if ( hdr[ 0 ] == '/' && hdr[ 1 ] >= '0' && hdr[ 1 ] <= '9' ) {
-      unsigned long index = strtoul( hdr + 1, NULL, 10 );
+      char          index_text[ 16 ];
+      unsigned long index;
+
+      memcpy( index_text, hdr + 1, 15 );
+      index_text[ 15 ] = '\0';
+      index = strtoul( index_text, NULL, 10 );
 
       if ( long_names == NULL || index >= long_names_size ) {
-        error( file, NULL, 0, "bad long member name" );
+        if ( report ) {
+          error( file, NULL, 0, "bad long member name" );
+        }
+
         return;
       }
 
       name = long_names + index;
       name_length = member_name_length( name, long_names_size - index );
-      in.data = data + pos;
-      in.size = member_size;
-      in.offset = pos;
-      in.file = file;
-      in.member = name;
-      in.member_length = name_length;
-      check_elf( &in );
     } else if ( hdr[ 0 ] != '/' ) {
+      name = hdr;
       name_length = member_name_length( name, 16 );
+    }
+
+    if ( name != NULL ) {
       in.data = data + pos;
       in.size = member_size;
       in.offset = pos;
-      in.file = file;
       in.member = name;
       in.member_length = name_length;
-      check_elf( &in );
+      ( *visit )( &in, arg );
     }
 
     pos += member_size + ( member_size & 1 );
   }
+}
+
+static void check_archive( const char *file, const uint8_t *data, size_t size )
+{
+  definition_table table = { NULL, 0, 0, false };
+
+  visit_members( file, data, size, false, collect_definitions, &table );
+  visit_members( file, data, size, true, check_elf, &table );
+  free( table.slots );
 }
 
 void check_buffer( const char *file, const uint8_t *data, size_t size )
@@ -377,8 +861,8 @@ void check_buffer( const char *file, const uint8_t *data, size_t size )
   } else if ( size >= 8 && memcmp( data, "!<thin>\n", 8 ) == 0 ) {
     error( file, NULL, 0, "thin archives are not supported" );
   } else {
-    elf_input in = { data, size, 0, file, NULL, 0 };
-    check_elf( &in );
+    elf_input in = { data, size, 0, file, NULL, 0, NULL };
+    check_elf( &in, NULL );
   }
 }
 

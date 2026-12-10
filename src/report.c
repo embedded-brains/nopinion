@@ -78,7 +78,7 @@ static void print_text(
       fprintf(
         opts.out,
         "  %08x  %08x\n",
-        (unsigned) ( 4 * path[ j ] ),
+        (unsigned) insn_offset( ctx, path[ j ] ),
         (unsigned) insn_word( ctx, path[ j ] )
       );
     }
@@ -355,8 +355,8 @@ static void print_sarif(
 
       fprintf(
         opts.out,
-        "{\"offset\":%ld,\"word\":%" PRIu32 "}",
-        4 * path[ j ],
+        "{\"offset\":%" PRIu32 ",\"word\":%" PRIu32 "}",
+        insn_offset( ctx, path[ j ] ),
         insn_word( ctx, path[ j ] )
       );
     }

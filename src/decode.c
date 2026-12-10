@@ -270,50 +270,75 @@ static void decode_format_3_mem( insn_info *info, uint32_t w )
   }
 }
 
+/*
+ * Decodes the instruction word and returns the displacement of a
+ * PC-relative instruction in words, otherwise zero.
+ */
+static int32_t decode_word( insn_info *info, uint32_t w )
+{
+  int32_t disp = 0;
+
+  info->fp_src = 0;
+  info->fp_dst = 0;
+
+  switch ( w >> 30 ) {
+    case 0:
+      decode_format_2( info, w );
+
+      if ( ( info->flags & F_BRANCH ) != 0 ) {
+        disp = (int32_t) ( w << 10 ) >> 10;
+      }
+      break;
+    case 1:
+      info->flags |= F_CALL;
+      disp = (int32_t) ( w << 2 ) >> 2;
+      break;
+    case 2:
+      decode_format_3_alu( info, w );
+      break;
+    default:
+      decode_format_3_mem( info, w );
+      break;
+  }
+
+  return disp;
+}
+
 void decode( section_context *ctx )
 {
   long i;
 
   for ( i = 0; i < ctx->count; ++i ) {
-    uint32_t   w = insn_word( ctx, i );
     insn_info *info = &ctx->info[ i ];
-    long       target = UNKNOWN;
+    long       target;
+    int32_t    disp;
 
     info->flags &= F_RELOC | F_TARGET;
-    info->fp_src = 0;
-    info->fp_dst = 0;
+    disp = decode_word( info, insn_word( ctx, i ) );
 
-    switch ( w >> 30 ) {
-      case 0:
-        decode_format_2( info, w );
-
-        if ( ( info->flags & F_BRANCH ) != 0 ) {
-          int32_t disp = (int32_t) ( w << 10 ) >> 10;
-          target = i + disp;
-        }
-        break;
-      case 1:
-        info->flags |= F_CALL;
-        target = i + ( (int32_t) ( w << 2 ) >> 2 );
-        break;
-      case 2:
-        decode_format_3_alu( info, w );
-        break;
-      default:
-        decode_format_3_mem( info, w );
-        break;
-    }
-
-    if (
-      ( info->flags & F_RELOC ) != 0 || target < 0 || target >= ctx->count
+    if ( ( info->flags & F_RELOC ) != 0 ) {
+      /* The relocations store the resolved target of a CALL */
+      target = ( info->flags & F_CALL ) != 0 ? ctx->target[ i ] : UNKNOWN;
+    } else if (
+      ( info->flags & F_PC_RELATIVE ) != 0 &&
+      (unsigned long) ( i + disp ) < (unsigned long) ctx->count
     ) {
+      target = i + disp;
+    } else {
       target = UNKNOWN;
     }
 
     ctx->target[ i ] = target;
 
-    if ( target != UNKNOWN ) {
+    if ( target != UNKNOWN && target < ctx->count ) {
       ctx->info[ target ].flags |= F_TARGET;
     }
+  }
+
+  for ( i = 0; i < ctx->far_count; ++i ) {
+    far_insn *f = &ctx->far[ i ];
+
+    f->info.flags = 0;
+    (void) decode_word( &f->info, f->word );
   }
 }

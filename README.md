@@ -37,6 +37,13 @@ directory which contains a file applies. The log does not hold the absolute
 paths of the directories, so a reader of the log resolves each `NAME`. A
 member of an archive is a nested artifact of its archive.
 
+nopinion follows a relocated CALL instruction of a relocatable file to its
+target, where the GNU linker binds the call to a known definition. This is a
+local symbol or a global symbol of the same file, or the first global
+definition in the members of the same archive. The checks then read the
+first instructions of the target. A weak or missing definition gives an
+unknown target.
+
 ## Build
 
 nopinion is one C program without dependencies beyond a C11 compiler and
