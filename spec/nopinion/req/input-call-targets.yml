@@ -1,0 +1,1190 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+functional-type: action
+links:
+- role: requirement-refinement
+  uid: input
+- location: section 4.2
+  role: reference
+  uid: /ref/ip/gaisler/grlib-tn-0016-1-0
+post-conditions:
+- name: Finding
+  states:
+  - name: None
+    test-code: |
+      T_eq_int( CountAt( ctx, false ), 0 );
+      T_eq_int( CountAt( ctx, true ), 0 );
+    text: |
+      The errata checker shall report no ${../glossary/finding:/term} of an STFSR
+      instruction after an STFSR instruction for the STFSR instruction of the first
+      CALL instruction.
+  - name: Definite
+    test-code: |
+      T_eq_int( CountAt( ctx, false ), 1 );
+      T_eq_int( CountAt( ctx, true ), 0 );
+    text: |
+      The errata checker shall report one ${../glossary/definite-finding:/term} of an
+      STFSR instruction after an STFSR instruction for the STFSR instruction of the
+      first CALL instruction.
+  - name: Possible
+    test-code: |
+      T_eq_int( CountAt( ctx, false ), 0 );
+      T_eq_int( CountAt( ctx, true ), 1 );
+    text: |
+      The errata checker shall report one ${../glossary/possible-finding:/term} of an
+      STFSR instruction after an STFSR instruction for the STFSR instruction of the
+      first CALL instruction.
+  test-epilogue: null
+  test-prologue: null
+pre-conditions:
+- name: Input
+  states:
+  - name: Object
+    test-code: |
+      ctx->archive = false;
+    text: |
+      While the ELF file is no member of an archive.
+  - name: Archive
+    test-code: |
+      ctx->archive = true;
+    text: |
+      While the ELF file is a member of an archive.
+  test-epilogue: null
+  test-prologue: null
+- name: Type
+  states:
+  - name: Call
+    test-code: |
+      /* The default is a relocation of the type R_SPARC_WDISP30 */
+    text: |
+      While the relocation section has the type SHT_RELA, while the relocation has
+      the type R_SPARC_WDISP30, while the ELF file is relocatable.
+  - name: Rel
+    test-code: |
+      ctx->caller.rel = true;
+    text: |
+      While the relocation section has the type SHT_REL.
+  - name: Other
+    test-code: |
+      ctx->type = 8;
+    text: |
+      While the relocation has the type R_SPARC_WDISP22.
+  - name: Twice
+    test-code: |
+      ctx->twice = true;
+    text: |
+      While the CALL instruction has two relocations of the type R_SPARC_WDISP30.
+  - name: Executable
+    test-code: |
+      ctx->caller.executable = true;
+    text: |
+      While the ELF file is an executable with its code sections at the address 0.
+  test-epilogue: null
+  test-prologue: null
+- name: Symbol
+  states:
+  - name: Section
+    test-code: |
+      TxAddSymbol( &ctx->caller, "", 0, 0x03, TX_SECTION_TEXT );
+      ctx->addend = 16;
+    text: |
+      While the symbol of the relocation is the section symbol of the
+      ${../glossary/code-section:/term}, while the addend is 16.
+  - name: Local
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x02, TX_SECTION_TEXT_2 );
+    text: |
+      While the symbol of the relocation is a local function of another code section
+      of the ELF file.
+  - name: Global
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+    text: |
+      While the symbol of the relocation is a global function of another code section
+      of the ELF file.
+  - name: Weak
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x22, TX_SECTION_TEXT_2 );
+    text: |
+      While the symbol of the relocation is a weak function of another code section
+      of the ELF file.
+  - name: Undefined
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x10, 0 );
+    text: |
+      While the symbol of the relocation is undefined in the ELF file.
+  - name: Absolute
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, 0xfff1 );
+    text: |
+      While the symbol of the relocation is absolute.
+  - name: BeyondCount
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, 20 );
+    text: |
+      While the section index of the symbol of the relocation exceeds the section
+      count.
+  - name: NoProgbits
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_SYMTAB );
+    text: |
+      While the symbol of the relocation belongs to the symbol table.
+  - name: NoExec
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->no_exec = true;
+    text: |
+      While the symbol of the relocation belongs to a section of the type
+      SHT_PROGBITS without the flag SHF_EXECINSTR.
+  - name: Outside
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->outside = true;
+    text: |
+      While the symbol of the relocation belongs to a code section which exceeds the
+      file.
+  - name: BadIndex
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->symbol = 9;
+    text: |
+      While the symbol index of the relocation exceeds the symbol table.
+  - name: BadName
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x10, 0 );
+      ctx->bad_name = true;
+    text: |
+      While the symbol of the relocation is undefined, while the name of the symbol
+      exceeds the string table.
+  - name: BadLink
+    test-code: |
+      TxAddSymbol( &ctx->caller, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->bad_link = true;
+    text: |
+      While the relocation section links to a section which is no symbol table.
+  test-epilogue: null
+  test-prologue: null
+- name: Definition
+  states:
+  - name: Global
+    test-code: |
+      TxAddSymbol( &ctx->definer, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+    text: |
+      While the first member of the archive defines the symbol as a global function.
+  - name: Weak
+    test-code: |
+      TxAddSymbol( &ctx->definer, "g", 0, 0x22, TX_SECTION_TEXT_2 );
+    text: |
+      While the first member of the archive defines the symbol as a weak function.
+  - name: Data
+    test-code: |
+      TxAddSymbol( &ctx->definer, "g", 0, 0x11, TX_SECTION_SYMTAB );
+    text: |
+      While the first member of the archive defines the symbol as a global object in
+      a section which is no ${../glossary/code-section:/term}.
+  - name: None
+    test-code: |
+      /* No member defines the symbol */
+    text: |
+      While no member of the archive defines the symbol.
+  - name: Duplicate
+    test-code: |
+      TxAddSymbol( &ctx->definer, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->duplicate = true;
+    text: |
+      While the first member of the archive defines the symbol as a global function,
+      while the third member of the archive defines the symbol as a global function
+      with the other instruction at its start.
+  - name: Many
+    test-code: |
+      size_t i;
+
+      for ( i = 0; i < sizeof( ctx->names ) / sizeof( ctx->names[ 0 ] ); ++i ) {
+        (void) snprintf( ctx->names[ i ], sizeof( ctx->names[ i ] ), "m%03zu", i );
+        TxAddSymbol( &ctx->definer, ctx->names[ i ], 0, 0x12, TX_SECTION_TEXT );
+      }
+
+      TxAddSymbol( &ctx->definer, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+    text: |
+      While the first member of the archive defines 150 global functions before it
+      defines the symbol as a global function.
+  - name: NoMemory
+    test-code: |
+      TxAddSymbol( &ctx->definer, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      ctx->duplicate = true;
+      ctx->no_memory = true;
+    text: |
+      While the first member of the archive defines the symbol as a global function,
+      while the third member of the archive defines the symbol as a global function
+      with the other instruction at its start, while the allocation of the
+      definitions of the first member fails.
+  test-epilogue: null
+  test-prologue: null
+- name: Addend
+  states:
+  - name: Aligned
+    test-code: |
+      /* The addend gives the start of the target */
+    text: |
+      While the symbol plus the addend gives an instruction of the code section.
+  - name: Unaligned
+    test-code: |
+      ctx->addend += 2;
+    text: |
+      While the symbol plus the addend gives an offset which is no multiple of four.
+  - name: Beyond
+    test-code: |
+      ctx->addend += 64;
+    text: |
+      While the symbol plus the addend gives an offset beyond the code section.
+  test-epilogue: null
+  test-prologue: null
+- name: Position
+  states:
+  - name: Before
+    test-code: |
+      ctx->slot = false;
+    text: |
+      While the STFSR instruction is the instruction before the CALL instruction.
+  - name: Slot
+    test-code: |
+      ctx->slot = true;
+    text: |
+      While the STFSR instruction is in the delay slot of the CALL instruction.
+  test-epilogue: null
+  test-prologue: null
+- name: Size
+  states:
+  - name: One
+    test-code: |
+      ctx->size = 1;
+    text: |
+      While the code section of the target ends after the target.
+  - name: Five
+    test-code: |
+      ctx->size = 5;
+    text: |
+      While the code section of the target holds four instructions after the target.
+  test-epilogue: null
+  test-prologue: null
+- name: Target
+  states:
+  - name: Save
+    test-code: |
+      ctx->target = TxSave();
+      ctx->other = TxStfsr();
+    text: |
+      While the target is a SAVE instruction.
+  - name: Stfsr
+    test-code: |
+      ctx->target = TxStfsr();
+      ctx->other = TxSave();
+    text: |
+      While the target is an STFSR instruction.
+  test-epilogue: null
+  test-prologue: null
+- name: Memory
+  states:
+  - name: Available
+    test-code: |
+      /* The memory is available */
+    text: |
+      While the memory for the instructions at the targets is available.
+  - name: Exhausted
+    test-code: |
+      TxFailCallocAfter( 1 );
+    text: |
+      While the allocation of the instructions at the targets fails.
+  test-epilogue: null
+  test-prologue: null
+rationale: |
+  Dimension Input covers an ELF file and a member of an archive, 2 states.
+
+  Dimension Type covers the relocations of a CALL instruction, 5 states.
+
+  Dimension Symbol covers the symbols of a relocation, 13 states.
+
+  Dimension Definition covers the definitions of an undefined symbol in the
+  archive, 7 states.
+
+  Dimension Addend covers the offset of the target, 3 states.
+
+  Dimension Position covers the STFSR instruction before the CALL instruction and
+  in its delay slot, 2 states.
+
+  Dimension Size covers the instructions after the target, 2 states.
+
+  Dimension Target covers the first instruction of the target, 2 states.
+
+  Dimension Memory covers the allocation of the instructions at the targets, 2
+  states.
+
+  The errata checker follows a relocated CALL instruction to its target where the
+  GNU linker binds the call to a known definition. A relocation of the type
+  R_SPARC_WDISP30 in a section of the type SHT_RELA gives the target as the value
+  of the symbol plus the addend. A local symbol and a global symbol which the ELF
+  file defines give a target in the ELF file. The linker binds an undefined
+  symbol to the first member of the archive which defines it. It finds the member
+  through the archive symbol table, which lists the members in their order. A
+  weak definition can give way to a global definition of another file of the
+  link, so its target is unknown. The errata checker assumes that no object file
+  and no earlier library of the link defines the symbol.
+
+  Two relocations of one CALL instruction make its target ambiguous, so it is
+  unknown. The linker applied the relocations of an executable, so the errata
+  checker does not resolve them. The test places the code sections of the
+  executable at the address 0, where the value of a symbol equals its offset in
+  the section.
+
+  The instructions at a target in another code section continue the path of the
+  CALL instruction up to the length of the longest instruction sequence. Their
+  targets are unknown. The verbose report gives the offset of such an instruction
+  in its own code section.
+
+  After an allocation failure, the definitions take no further definition. A
+  definition of a later member then cannot replace the lost definition of the
+  first member.
+
+  The names m000 to m149 of the many global functions let the search for the
+  symbol in the definitions pass a name of another length.
+
+  The test uses the sequence of the interrupt dispatch of RTEMS. An STFSR
+  instruction comes before a CALL instruction of the thread dispatch in another
+  member of the archive, which starts with a SAVE instruction. The CALL
+  instruction comes twice, so that both CALL instructions have a target in
+  another code section. An STFSR instruction in the delay slot reaches three
+  instructions of the target, so the path of the check continues after the
+  target.
+references: []
+requirement-type: functional
+skip-reasons: {}
+test-action: |
+  uint8_t buf[ 4096 ];
+  size_t  size;
+  size_t  i;
+
+  if ( ctx->slot ) {
+    TxAppend( &ctx->caller, TxCall( 0 ) );
+    TxAppend( &ctx->caller, TxStfsr() );
+  } else {
+    TxAppend( &ctx->caller, TxStfsr() );
+    TxAppend( &ctx->caller, TxCall( 0 ) );
+  }
+
+  TxAppend( &ctx->caller, TxAdd() );
+  TxAppend( &ctx->caller, ctx->other );
+  TxAppend( &ctx->caller, ctx->target );
+  TxAppend( &ctx->caller, TxCall( 0 ) );
+  TxAppend( &ctx->caller, TxNop() );
+
+  for ( i = 0; i < ctx->size; ++i ) {
+    TxAppend2( &ctx->caller, i == 0 ? ctx->target : TxNop() );
+  }
+
+  TxAddRelocationTo(
+    &ctx->caller,
+    ctx->slot ? 0 : 1,
+    ctx->type,
+    ctx->symbol,
+    ctx->addend
+  );
+
+  if ( ctx->twice ) {
+    TxAddRelocationTo(
+      &ctx->caller,
+      ctx->slot ? 0 : 1,
+      ctx->type,
+      ctx->symbol,
+      ctx->addend
+    );
+  }
+  TxAddRelocationTo( &ctx->caller, 5, ctx->type, ctx->symbol, ctx->addend );
+  size = TxBuildElf( &ctx->caller, buf, sizeof( buf ) );
+  Change( ctx, buf );
+
+  if ( ctx->archive ) {
+    TxArchive *ar = &ctx->ar;
+
+    TxArchiveInit( ar );
+    AddDefiner( ctx, ar, &ctx->definer, ctx->target );
+    TxArchiveAdd( ar, "a.o/", buf, size, 0 );
+
+    if ( ctx->duplicate ) {
+      TxImage other;
+
+      TxImageInit( &other );
+      TxAddSymbol( &other, "g", 0, 0x12, TX_SECTION_TEXT_2 );
+      AddDefiner( ctx, ar, &other, ctx->other );
+    }
+
+    if ( ctx->no_memory ) {
+      TxFailNext( TX_FAIL_CALLOC );
+    }
+
+    ctx->report = TxCheckBuffer( ar->buf, ar->size, NOTE_0016 );
+  } else {
+    ctx->report = TxCheckBuffer( buf, size, NOTE_0016 );
+  }
+
+  TxFailNext( 0 );
+test-brief: null
+test-cleanup: null
+test-context:
+- brief: |
+    This member contains the image of the ELF file with the CALL instructions.
+  description: null
+  member: |
+    TxImage caller
+- brief: |
+    This member contains the image of the first member of the archive.
+  description: null
+  member: |
+    TxImage definer
+- brief: |
+    This member contains the archive.
+  description: null
+  member: |
+    TxArchive ar
+- brief: |
+    This member contains the names of the many global functions.
+  description: null
+  member: |
+    char names[ 150 ][ 5 ]
+- brief: |
+    This member is true, if the ELF file is a member of an archive.
+  description: null
+  member: |
+    bool archive
+- brief: |
+    This member contains the type of the relocations.
+  description: null
+  member: |
+    uint32_t type
+- brief: |
+    This member contains the symbol index of the relocations.
+  description: null
+  member: |
+    uint32_t symbol
+- brief: |
+    This member contains the addend of the relocations.
+  description: null
+  member: |
+    uint32_t addend
+- brief: |
+    This member is true, if the CALL instruction has two relocations.
+  description: null
+  member: |
+    bool twice
+- brief: |
+    This member is true, if the STFSR instruction is in the delay slot of the CALL
+    instruction.
+  description: null
+  member: |
+    bool slot
+- brief: |
+    This member contains the instruction count of the code section of the target.
+  description: null
+  member: |
+    size_t size
+- brief: |
+    This member contains the instruction at the target.
+  description: null
+  member: |
+    uint32_t target
+- brief: |
+    This member contains the instruction which is not at the target.
+  description: null
+  member: |
+    uint32_t other
+- brief: |
+    This member is true, if the code section of the target has no flag
+    SHF_EXECINSTR.
+  description: null
+  member: |
+    bool no_exec
+- brief: |
+    This member is true, if the code section of the target exceeds the file.
+  description: null
+  member: |
+    bool outside
+- brief: |
+    This member is true, if the name of the symbol exceeds the string table.
+  description: null
+  member: |
+    bool bad_name
+- brief: |
+    This member is true, if the relocation section links to the string table.
+  description: null
+  member: |
+    bool bad_link
+- brief: |
+    This member is true, if a third member of the archive defines the symbol.
+  description: null
+  member: |
+    bool duplicate
+- brief: |
+    This member is true, if the allocation of the definitions fails.
+  description: null
+  member: |
+    bool no_memory
+- brief: |
+    This member references the report of the errata checker.
+  description: null
+  member: |
+    const char *report
+test-context-support: null
+test-description: null
+test-header: null
+test-includes:
+- stdio.h
+- string.h
+test-local-includes:
+- nopinion.h
+- tx-support.h
+test-prepare: |
+  TxImageInit( &ctx->caller );
+  TxAddSymbol( &ctx->caller, "f", 0, 0x12, TX_SECTION_TEXT );
+  TxImageInit( &ctx->definer );
+  ctx->type = TX_R_SPARC_WDISP30;
+  ctx->symbol = 2;
+  ctx->addend = 0;
+  ctx->twice = false;
+  ctx->slot = false;
+  ctx->size = 5;
+  ctx->target = TxSave();
+  ctx->other = TxStfsr();
+  ctx->no_exec = false;
+  ctx->outside = false;
+  ctx->bad_name = false;
+  ctx->bad_link = false;
+  ctx->duplicate = false;
+  ctx->no_memory = false;
+test-setup: null
+test-stop: null
+test-support: |
+  /* Changes the ELF file of the CALL instructions */
+  static void Change(
+    const NopinionReqInputCallTargets_Context *ctx,
+    uint8_t                                   *buf
+  )
+  {
+    size_t text_2 = TxSectionHeader( buf, TX_SECTION_TEXT_2 );
+
+    if ( ctx->no_exec ) {
+      TxPut32( buf + text_2 + 8, 2 );
+    }
+
+    if ( ctx->outside ) {
+      TxPut32( buf + text_2 + 16, 0x10000 );
+    }
+
+    if ( ctx->bad_name ) {
+      TxPut32(
+        buf + TxGet32( buf + TxSectionHeader( buf, TX_SECTION_SYMTAB ) + 16 ) +
+          32,
+        0x10000
+      );
+    }
+
+    if ( ctx->bad_link ) {
+      TxPut32(
+        buf + TxSectionHeader( buf, TX_SECTION_RELA ) + 24,
+        TX_SECTION_STRTAB
+      );
+    }
+  }
+
+  /*
+   * Adds a member which defines the symbols of the image.  The second code
+   * section of the member starts with the instruction.  The member also holds
+   * a local function, an undefined symbol, an absolute symbol and a global
+   * function with a name which exceeds the string table.  The definitions
+   * ignore these symbols.
+   */
+  static void AddDefiner(
+    const NopinionReqInputCallTargets_Context *ctx,
+    TxArchive                                 *ar,
+    TxImage                                   *image,
+    uint32_t                                   first
+  )
+  {
+    uint8_t buf[ 8192 ];
+    size_t  size;
+    size_t  i;
+
+    TxAddSymbol( image, "l", 0, 0x02, TX_SECTION_TEXT );
+    TxAddSymbol( image, "u", 0, 0x10, 0 );
+    TxAddSymbol( image, "a", 0, 0x12, 0xfff1 );
+    TxAddSymbol( image, "n", 0, 0x12, TX_SECTION_TEXT );
+    TxAppend( image, TxNop() );
+
+    for ( i = 0; i < ctx->size; ++i ) {
+      TxAppend2( image, i == 0 ? first : TxNop() );
+    }
+
+    size = TxBuildElf( image, buf, sizeof( buf ) );
+    TxPut32(
+      buf + TxGet32( buf + TxSectionHeader( buf, TX_SECTION_SYMTAB ) + 16 ) +
+        16 * image->symbol_count,
+      0x10000
+    );
+    TxArchiveAdd( ar, image == &ctx->definer ? "b.o/" : "c.o/", buf, size, 0 );
+  }
+
+  /*
+   * Returns the count of findings of an STFSR instruction after an STFSR
+   * instruction for the STFSR instruction before the first CALL instruction
+   * or in its delay slot.  Counts the possible findings, if possible is true,
+   * otherwise the definite findings.
+   */
+  static int CountAt(
+    const NopinionReqInputCallTargets_Context *ctx,
+    bool                                       possible
+  )
+  {
+    char        prefix[ 32 ];
+    const char *line = ctx->report;
+    int         count = 0;
+
+    (void) snprintf(
+      prefix,
+      sizeof( prefix ),
+      "%s: .text+0x%x ",
+      ctx->archive ? "t.o(a.o)" : "t.o",
+      ctx->slot ? 4U : 0U
+    );
+
+    while ( *line != '\0' ) {
+      const char *end = strchr( line, '\n' );
+      const char *kind;
+
+      T_assert_not_null( end );
+      kind = strstr( line, "TN-0016 stfsr-after-stfsr" );
+
+      if (
+        strncmp( line, prefix, strlen( prefix ) ) == 0 && kind != NULL &&
+        kind < end &&
+        ( strncmp( kind + 25, " possible\n", 10 ) == 0 ) == possible
+      ) {
+        ++count;
+      }
+
+      line = end + 1;
+    }
+
+    return count;
+  }
+test-target: nopinion/tests/tc-input-call-targets.c
+test-teardown: null
+text: |
+  ${.:text-template}
+transition-map:
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input: all
+    Type:
+    - Rel
+    - Other
+    - Twice
+    - Executable
+    Symbol: all
+    Definition: N/A
+    Addend: all
+    Position: all
+    Size: N/A
+    Target: all
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input: all
+    Type:
+    - Call
+    Symbol:
+    - Section
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position: all
+    Size: N/A
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input: all
+    Type:
+    - Call
+    Symbol:
+    - Section
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position: all
+    Size: N/A
+    Target:
+    - Stfsr
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input: all
+    Type:
+    - Call
+    Symbol:
+    - Section
+    Definition: N/A
+    Addend:
+    - Unaligned
+    - Beyond
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Save
+    Memory:
+    - Available
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Stfsr
+    Memory:
+    - Available
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - Five
+    Target:
+    - Save
+    Memory:
+    - Available
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - One
+    Target:
+    - Save
+    Memory:
+    - Available
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size: all
+    Target:
+    - Stfsr
+    Memory:
+    - Available
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Stfsr
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - Five
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - One
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size: all
+    Target:
+    - Stfsr
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Aligned
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory:
+    - Exhausted
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input: all
+    Type:
+    - Call
+    Symbol:
+    - Local
+    - Global
+    Definition: N/A
+    Addend:
+    - Unaligned
+    - Beyond
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Object
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition: N/A
+    Addend: N/A
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Aligned
+    Position:
+    - Before
+    Size: all
+    Target:
+    - Stfsr
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: None
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - Five
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size:
+    - One
+    Target:
+    - Save
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Definite
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Aligned
+    Position:
+    - Slot
+    Size: all
+    Target:
+    - Stfsr
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Global
+    - Duplicate
+    - Many
+    Addend:
+    - Unaligned
+    - Beyond
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input:
+    - Archive
+    Type:
+    - Call
+    Symbol:
+    - Undefined
+    Definition:
+    - Weak
+    - Data
+    - None
+    - NoMemory
+    Addend: N/A
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+- enabled-by: true
+  post-conditions:
+    Finding: Possible
+  pre-conditions:
+    Input: all
+    Type:
+    - Call
+    Symbol:
+    - Weak
+    - Absolute
+    - BeyondCount
+    - NoProgbits
+    - NoExec
+    - Outside
+    - BadIndex
+    - BadName
+    - BadLink
+    Definition: N/A
+    Addend: N/A
+    Position: all
+    Size: N/A
+    Target: N/A
+    Memory: N/A
+type: requirement

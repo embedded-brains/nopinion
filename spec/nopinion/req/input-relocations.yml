@@ -95,7 +95,9 @@ rationale: |
 
   A relocation of a PC-relative instruction changes its target at link time, so
   the target in the relocatable file is an
-  ${../glossary/unknown-instruction:/term}. The test checks a CALL instruction to
+  ${../glossary/unknown-instruction:/term}. The relocations of this test have the
+  type R_SPARC_NONE. The action requirement of the call targets specifies the
+  relocations of the type R_SPARC_WDISP30. The test checks a CALL instruction to
   a store of word size with a store of double word size in the delay slot.
   Sequence B of the stale cache entry erratum then shows whether the errata
   checker knows the target.
