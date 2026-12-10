@@ -1,0 +1,171 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+functional-type: action
+links:
+- role: requirement-refinement
+  uid: report-sarif-artifacts
+- location: section 6.2
+  role: reference
+  uid: /ref/std/nist-fips-180-4
+post-conditions:
+- name: Digest
+  states:
+  - name: Empty
+    test-code: |
+      CheckDigest(
+        ctx,
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      );
+    text: |
+      The message digest shall be
+      e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.
+  - name: Abc
+    test-code: |
+      CheckDigest(
+        ctx,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      );
+    text: |
+      The message digest shall be
+      ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.
+  - name: TwoBlocks
+    test-code: |
+      CheckDigest(
+        ctx,
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+      );
+    text: |
+      The message digest shall be
+      248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1.
+  - name: Million
+    test-code: |
+      CheckDigest(
+        ctx,
+        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+      );
+    text: |
+      The message digest shall be
+      cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0.
+  test-epilogue: null
+  test-prologue: null
+pre-conditions:
+- name: Message
+  states:
+  - name: Empty
+    test-code: |
+      ctx->size = 0;
+    text: |
+      While the message is empty.
+  - name: Abc
+    test-code: |
+      memcpy( message, "abc", 3 );
+      ctx->size = 3;
+    text: |
+      While the message is the string abc of 24 bits.
+  - name: TwoBlocks
+    test-code: |
+      memcpy(
+        message,
+        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+        56
+      );
+      ctx->size = 56;
+    text: |
+      While the message is the string
+      abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq of 448 bits.
+  - name: Million
+    test-code: |
+      memset( message, 'a', 1000000 );
+      ctx->size = 1000000;
+    text: |
+      While the message is one million repetitions of the character a.
+  test-epilogue: null
+  test-prologue: null
+rationale: |
+  Dimension Message covers the messages of the padding cases, 4 states.
+
+  The errata checker computes the message digest of the property hashes of an
+  artifact with SHA-256. The padding of section 5.1.1 appends one bit, the zeros
+  and the length of 64 bits. The empty message and the message abc fit into one
+  block with the padding. The message of 448 bits needs a second block for the
+  length. The message of one million characters fills 15625 blocks, so that the
+  padding takes a block of its own.
+references: []
+requirement-type: functional
+skip-reasons: {}
+test-action: |
+  sha256( message, ctx->size, ctx->digest );
+test-brief: null
+test-cleanup: null
+test-context:
+- brief: |
+    This member contains the size of the message in bytes.
+  description: null
+  member: |
+    size_t size
+- brief: |
+    This member contains the message digest.
+  description: null
+  member: |
+    uint8_t digest[ 32 ]
+test-context-support: null
+test-description: null
+test-header: null
+test-includes:
+- stdio.h
+- string.h
+test-local-includes:
+- nopinion.h
+test-prepare: null
+test-setup: null
+test-stop: null
+test-support: |
+  static uint8_t message[ 1000000 ];
+
+  /* Checks the message digest against the hexadecimal string */
+  static void CheckDigest(
+    const NopinionReqReportSarifSha256_Context *ctx,
+    const char                                 *expected
+  )
+  {
+    char   digest[ 65 ];
+    size_t i;
+
+    for ( i = 0; i < sizeof( ctx->digest ); ++i ) {
+      (void) snprintf( &digest[ 2 * i ], 3, "%02x", ctx->digest[ i ] );
+    }
+
+    T_eq_str( digest, expected );
+  }
+test-target: nopinion/tests/tc-report-sarif-sha-256.c
+test-teardown: null
+text: |
+  ${.:text-template}
+transition-map:
+- enabled-by: true
+  post-conditions:
+    Digest: Empty
+  pre-conditions:
+    Message:
+    - Empty
+- enabled-by: true
+  post-conditions:
+    Digest: Abc
+  pre-conditions:
+    Message:
+    - Abc
+- enabled-by: true
+  post-conditions:
+    Digest: TwoBlocks
+  pre-conditions:
+    Message:
+    - TwoBlocks
+- enabled-by: true
+  post-conditions:
+    Digest: Million
+  pre-conditions:
+    Message:
+    - Million
+type: requirement

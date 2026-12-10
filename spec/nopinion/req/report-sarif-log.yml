@@ -21,14 +21,14 @@ post-conditions:
     test-code: |
       CheckLog( ctx, "true" );
     text: |
-      The errata checker shall write one SARIF log with one run of the tool
-      nopinion and one invocation whose property executionSuccessful is true.
+      The errata checker shall write one SARIF log with one run of the tool nopinion
+      and one invocation whose property executionSuccessful is true.
   - name: Failed
     test-code: |
       CheckLog( ctx, "false" );
     text: |
-      The errata checker shall write one SARIF log with one run of the tool
-      nopinion and one invocation whose property executionSuccessful is false.
+      The errata checker shall write one SARIF log with one run of the tool nopinion
+      and one invocation whose property executionSuccessful is false.
   test-epilogue: null
   test-prologue: null
 - name: BaseIds
@@ -40,12 +40,13 @@ post-conditions:
       The run shall hold the result array after the tool.
   - name: Present
     test-code: |
-      static const char ids[] = "\"originalUriBaseIds\":{\"PKG\":{}},\"results\":[\n";
+      static const char
+        ids[] = "\"originalUriBaseIds\":{\"PKG\":{}},\"results\":[\n";
 
       T_eq_int( strncmp( ctx->out + strlen( HEAD ), ids, sizeof( ids ) - 1 ), 0 );
     text: |
-      The run shall hold the property originalUriBaseIds with the URI base id PKG
-      and an empty artifact location after the tool.
+      The run shall hold the property originalUriBaseIds with the URI base id PKG and
+      an empty artifact location after the tool.
   - name: Two
     test-code: |
       static const char ids[] =
@@ -53,9 +54,9 @@ post-conditions:
 
       T_eq_int( strncmp( ctx->out + strlen( HEAD ), ids, sizeof( ids ) - 1 ), 0 );
     text: |
-      The run shall hold the property originalUriBaseIds with the URI base ids
-      SUBDIR and PKG in the order of the options, each with an empty artifact
-      location, after the tool.
+      The run shall hold the property originalUriBaseIds with the URI base ids SUBDIR
+      and PKG in the order of the options, each with an empty artifact location,
+      after the tool.
   test-epilogue: null
   test-prologue: null
 - name: Results
@@ -71,24 +72,23 @@ post-conditions:
       CheckHead( ctx, 0, false );
     text: |
       The run shall hold one result of the level error with the rule identifier
-      "TN-0009/back-to-back-store" and the message text "TN-0009
-      back-to-back-store".
+      "TN-0009/back-to-back-store" and the message text "TN-0009 back-to-back-store".
   - name: Possible
     test-code: |
       T_eq_int( CountLines( ctx->out ), 3 );
       CheckHead( ctx, 0, true );
     text: |
       The run shall hold one result of the level warning with the rule identifier
-      "TN-0009/back-to-back-store" and the message text "TN-0009
-      back-to-back-store possible".
+      "TN-0009/back-to-back-store" and the message text "TN-0009 back-to-back-store
+      possible".
   - name: Both
     test-code: |
       T_eq_int( CountLines( ctx->out ), 4 );
       CheckHead( ctx, 0, false );
       CheckHead( ctx, 1, true );
     text: |
-      The run shall hold the result of the ${../glossary/definite-finding:/term}
-      of the level error followed by the result of the
+      The run shall hold the result of the ${../glossary/definite-finding:/term} of
+      the level error followed by the result of the
       ${../glossary/possible-finding:/term} of the level warning.
   test-epilogue: null
   test-prologue: null
@@ -98,21 +98,21 @@ post-conditions:
     test-code: |
       CheckTop( ctx, ctx->uri, NULL );
     text: |
-      The uri property of the artifact location of the file operand shall be the
-      file operand.
+      The uri property of the artifact location of the file operand shall be the file
+      operand.
   - name: Encoded
     test-code: |
       CheckTop( ctx, ctx->uri, NULL );
     text: |
-      The uri property of the artifact location of the file operand shall be the
-      file operand with each byte outside the unreserved characters and the slash
-      of RFC 3986 percent-encoded.
+      The uri property of the artifact location of the file operand shall be the file
+      operand with each byte outside the unreserved characters and the slash of RFC
+      3986 percent-encoded.
   - name: Absolute
     test-code: |
       CheckTop( ctx, "{\"uri\":\"file:///", ctx->uri );
     text: |
-      The uri property of the artifact location of the file operand shall be the
-      URI of the scheme file which names the absolute file operand.
+      The uri property of the artifact location of the file operand shall be the URI
+      of the scheme file which names the absolute file operand.
   - name: Based
     test-code: |
       CheckTop( ctx, ctx->based_uri, NULL );
@@ -127,9 +127,9 @@ post-conditions:
       T_null( strstr( ctx->out, "{\"uri\":\"/" ) );
       T_null( strstr( ctx->out, "{\"uri\":\"file:" ) );
     text: |
-      The artifact location of the file operand shall hold the real path of the
-      file operand without its leading slash as the uri property and the URI base
-      id PKG as the uriBaseId property.
+      The artifact location of the file operand shall hold the real path of the file
+      operand without its leading slash as the uri property and the URI base id PKG
+      as the uriBaseId property.
   test-epilogue: null
   test-prologue: null
 - name: Location
@@ -138,35 +138,34 @@ post-conditions:
     test-code: |
       CheckLocations( ctx, false, NULL, 0 );
     text: |
-      The location of each result shall hold a physical location without an
-      address with the byte offset of the instruction in the file and the byte
-      length 4, and the section and the offset of the instruction in the section
-      as properties.
+      The location of each result shall hold a physical location without an address
+      with the byte offset of the instruction in the file and the byte length 4, and
+      the section and the offset of the instruction in the section as properties.
   - name: Executable
     test-code: |
       CheckLocations( ctx, true, NULL, 0 );
     text: |
-      The location of each result shall hold a physical location with the byte
-      offset of the instruction in the file, the byte length 4 and the absolute
-      address of the instruction of the kind instruction, and the section and the
-      offset of the instruction in the section as properties.
+      The location of each result shall hold a physical location with the byte offset
+      of the instruction in the file, the byte length 4 and the absolute address of
+      the instruction of the kind instruction, and the section and the offset of the
+      instruction in the section as properties.
   - name: Member
     test-code: |
       CheckLocations( ctx, false, "{\"uri\":\"m.o\",\"index\":1}", 0 );
     text: |
-      The location of each result shall hold a physical location without an
-      address with the artifact location of the member with the uri property m.o
-      and the index 1, the byte offset of the instruction in the member and the
-      byte length 4, and the section and the offset of the instruction in the
-      section as properties.
+      The location of each result shall hold a physical location without an address
+      with the artifact location of the member with the uri property m.o and the
+      index 1, the byte offset of the instruction in the member and the byte length
+      4, and the section and the offset of the instruction in the section as
+      properties.
   - name: Archive
     test-code: |
       CheckLocations( ctx, false, NULL, 68 );
     text: |
-      The location of each result shall hold a physical location without an
-      address with the artifact location of the file operand, the byte offset of
-      the instruction in the archive and the byte length 4, and the section and
-      the offset of the instruction in the section as properties.
+      The location of each result shall hold a physical location without an address
+      with the artifact location of the file operand, the byte offset of the
+      instruction in the archive and the byte length 4, and the section and the
+      offset of the instruction in the section as properties.
   test-epilogue: null
   test-prologue: null
 - name: Artifacts
@@ -180,15 +179,15 @@ post-conditions:
     test-code: |
       CheckArtifacts( ctx, "" );
     text: |
-      The artifacts of the run shall be the artifact of the archive with the
-      artifact location of the file operand.
+      The artifacts of the run shall be the artifact of the archive with the artifact
+      location of the file operand.
   - name: Member
     test-code: |
       CheckArtifacts( ctx, ",{\"location\":{\"uri\":\"m.o\"},\"parentIndex\":0}" );
     text: |
-      The artifacts of the run shall be the artifact of the archive with the
-      artifact location of the file operand followed by the artifact of the
-      member with the uri property m.o and the parent index 0.
+      The artifacts of the run shall be the artifact of the archive with the artifact
+      location of the file operand followed by the artifact of the member with the
+      uri property m.o and the parent index 0.
   test-epilogue: null
   test-prologue: null
 - name: Logical
@@ -206,8 +205,8 @@ post-conditions:
         NULL
       );
     text: |
-      Each result shall hold one logical location of the kind function with the
-      name of the symbol.
+      Each result shall hold one logical location of the kind function with the name
+      of the symbol.
   - name: Escaped
     test-code: |
       CheckEach(
@@ -217,9 +216,9 @@ post-conditions:
         NULL
       );
     text: |
-      Each result shall hold one logical location of the kind function with the
-      name of the symbol as a JSON string which escapes the quotation mark, the
-      reverse solidus and each control character.
+      Each result shall hold one logical location of the kind function with the name
+      of the symbol as a JSON string which escapes the quotation mark, the reverse
+      solidus and each control character.
   test-epilogue: null
   test-prologue: null
 - name: Instructions
@@ -228,16 +227,14 @@ post-conditions:
     test-code: |
       T_null( strstr( ctx->out, "instructions" ) );
     text: |
-      The errata checker shall write each result without the instructions
-      property.
+      The errata checker shall write each result without the instructions property.
   - name: Present
     test-code: |
       CheckInstructions( ctx );
     text: |
-      Each result shall hold the instructions property with one object of the
-      offset and the instruction word for each instruction of the instruction
-      sequence, which ends with null for an
-      ${../glossary/unknown-instruction:/term}.
+      Each result shall hold the instructions property with one object of the offset
+      and the instruction word for each instruction of the instruction sequence,
+      which ends with null for an ${../glossary/unknown-instruction:/term}.
   test-epilogue: null
   test-prologue: null
 - name: Errors
@@ -273,8 +270,8 @@ post-conditions:
       );
       T_eq_str( ctx->err, expected );
     text: |
-      The errata checker shall write the error message of the exhausted memory of
-      the member m.o to the standard error.
+      The errata checker shall write the error message of the exhausted memory of the
+      member m.o to the standard error.
   - name: MemoryMissing
     test-code: |
       char expected[ 512 ];
@@ -289,9 +286,9 @@ post-conditions:
       );
       T_eq_str( ctx->err, expected );
     text: |
-      The errata checker shall write the error message of the exhausted memory of
-      the member m.o followed by the error message of the missing file to the
-      standard error.
+      The errata checker shall write the error message of the exhausted memory of the
+      member m.o followed by the error message of the missing file to the standard
+      error.
   test-epilogue: null
   test-prologue: null
 pre-conditions:
@@ -302,15 +299,13 @@ pre-conditions:
       ctx->verbose = false;
       ctx->quiet = false;
     text: |
-      While the option -f sarif is given, while the options -q and -v are not
-      given.
+      While the option -f sarif is given, while the options -q and -v are not given.
   - name: Verbose
     test-code: |
       ctx->verbose = true;
       ctx->quiet = false;
     text: |
-      While the options -f sarif and -v are given, while the option -q is not
-      given.
+      While the options -f sarif and -v are given, while the option -q is not given.
   - name: Quiet
     test-code: |
       ctx->verbose = false;
@@ -346,12 +341,8 @@ pre-conditions:
   - name: Plain
     test-code: |
       (void) snprintf( ctx->file, sizeof( ctx->file ), "%s/t.o", ctx->dir );
-      (void) snprintf(
-        ctx->uri,
-        sizeof( ctx->uri ),
-        "{\"uri\":\"%s/t.o\"}",
-        ctx->dir
-      );
+      (void)
+        snprintf( ctx->uri, sizeof( ctx->uri ), "{\"uri\":\"%s/t.o\"}", ctx->dir );
       ctx->leaf = "t.o";
     text: |
       While the file operand is a relative file name of unreserved characters and
@@ -372,8 +363,8 @@ pre-conditions:
       );
       ctx->leaf = "a%20b%25~%C3%A4.o";
     text: |
-      While the file operand is a relative file name with a space, a percent sign,
-      a tilde and the bytes of a UTF-8 character.
+      While the file operand is a relative file name with a space, a percent sign, a
+      tilde and the bytes of a UTF-8 character.
   - name: Absolute
     test-code: |
       char cwd[ 128 ];
@@ -449,8 +440,8 @@ pre-conditions:
       ctx->base = ctx->base_option;
     text: |
       While the option -b PKG=DIR names a directory whose path is no prefix of the
-      path of the file operand and has the length of the path of the directory of
-      the file operand.
+      path of the file operand and has the length of the path of the directory of the
+      file operand.
   - name: Nested
     test-code: |
       (void) snprintf(
@@ -474,9 +465,9 @@ pre-conditions:
         ctx->leaf
       );
     text: |
-      While the option -b SUBDIR=DIR names the directory of the file operand,
-      while a later option -b PKG=DIR names a directory which contains the
-      directory of the file operand.
+      While the option -b SUBDIR=DIR names the directory of the file operand, while a
+      later option -b PKG=DIR names a directory which contains the directory of the
+      file operand.
   - name: Replaced
     test-code: |
       (void) snprintf(
@@ -608,8 +599,8 @@ pre-conditions:
     test-code: |
       ctx->fail_skip = 3;
     text: |
-      While the memory for the artifact of the archive is available, while the
-      memory for the artifact of the member is exhausted.
+      While the memory for the artifact of the archive is available, while the memory
+      for the artifact of the member is exhausted.
   test-epilogue: null
   test-prologue: null
 rationale: |
@@ -633,8 +624,8 @@ rationale: |
   states. The code section and its symbols take the first two allocations of a
   check.
 
-  The log has one line which opens the result array and one line for each
-  result. One last line closes the result array and holds the invocation.
+  The log has one line which opens the result array and one line for each result.
+  One last line closes the result array and holds the invocation.
 
   The level error marks a ${../glossary/definite-finding:/term} and the level
   warning marks a ${../glossary/possible-finding:/term}. The rule identifier is a
@@ -643,23 +634,29 @@ rationale: |
   A byte region of the physical location gives the instruction in its artifact,
   so a tool reads the instruction word at that offset. A member of an archive is
   a nested artifact of SARIF section 3.24. The region of a result in a member
-  therefore counts from the start of the member. The artifacts of the run list an archive
-  once and each member of it once. SARIF has no property for the offset of the
-  instruction in the section, so it goes into the property bag of the location.
+  therefore counts from the start of the member. The artifacts of the run list an
+  archive once and each member of it once. SARIF has no property for the offset
+  of the instruction in the section, so it goes into the property bag of the
+  location.
+
+  The test removes the property hashes of the artifacts from the log. The action
+  requirement of the artifacts of the SARIF log specifies it.
 references: []
 requirement-type: functional
 skip-reasons: {}
 test-action: |
-  TxArchive   archive;
-  uint8_t     buf[ 4096 ];
-  size_t      size;
+  TxArchive      archive;
+  uint8_t        buf[ 4096 ];
+  size_t         size;
   const uint8_t *data;
-  FILE       *f;
-  char       *argv[ 12 ];
-  int         argc = 0;
+  FILE          *f;
+  char          *argv[ 12 ];
+  int            argc = 0;
 
   size = TxBuildElf( &ctx->image, buf, sizeof( buf ) );
-  ctx->text_offset = TxGet32( buf + TxSectionHeader( buf, TX_SECTION_TEXT ) + 16 );
+  ctx->text_offset = TxGet32(
+    buf + TxSectionHeader( buf, TX_SECTION_TEXT ) + 16
+  );
   data = buf;
 
   if ( ctx->member ) {
@@ -709,7 +706,7 @@ test-action: |
     TxFailMallocAfter( ctx->fail_skip );
   }
 
-  ctx->out = TxMain( argc, argv, &ctx->status );
+  ctx->out = TxRemoveHashes( TxMain( argc, argv, &ctx->status ) );
   ctx->err = TxErrors();
   TxFailNext( 0 );
 test-brief: null
@@ -778,14 +775,14 @@ test-context:
   member: |
     char *base_2
 - brief: |
-    This member contains the count of the allocations before the allocation
-    which fails, or is 0.
+    This member contains the count of the allocations before the allocation which
+    fails, or is 0.
   description: null
   member: |
     unsigned int fail_skip
 - brief: |
-    This member contains the expected artifact location relative to the URI base
-    id or its expected end.
+    This member contains the expected artifact location relative to the URI base id
+    or its expected end.
   description: null
   member: |
     char based_uri[ 128 ]
@@ -810,8 +807,8 @@ test-context:
   member: |
     int count
 - brief: |
-    This member contains the offset of the instruction of each result in the
-    code section.
+    This member contains the offset of the instruction of each result in the code
+    section.
   description: null
   member: |
     uint32_t offset[ 2 ]
@@ -877,22 +874,22 @@ test-setup:
   description: null
 test-stop: null
 test-support: |
-  #define HEAD \
+  #define HEAD                                                                \
     "{\"version\":\"2.1.0\",\"$schema\":\"https://docs.oasis-open.org/sarif/" \
-    "sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json\",\"runs\":[{" \
-    "\"tool\":{\"driver\":{\"name\":\"nopinion\",\"informationUri\":" \
+    "sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json\",\"runs\":[{"  \
+    "\"tool\":{\"driver\":{\"name\":\"nopinion\",\"informationUri\":"         \
     "\"https://github.com/embedded-brains/nopinion\"}},"
 
   /* ST [%o0], %g1 is 0xc2220000 and ADD %g1, 1, %g1 is 0x82006001 */
-  #define DEFINITE_AT_0 \
+  #define DEFINITE_AT_0                                                   \
     "\"instructions\":[{\"offset\":0,\"word\":3257008128},{\"offset\":4," \
     "\"word\":2181062657},{\"offset\":8,\"word\":3257008128}]"
 
-  #define POSSIBLE_AT_0 \
+  #define POSSIBLE_AT_0                                                   \
     "\"instructions\":[{\"offset\":0,\"word\":3257008128},{\"offset\":4," \
     "\"word\":2181062657},null]"
 
-  #define POSSIBLE_AT_16 \
+  #define POSSIBLE_AT_16                                                    \
     "\"instructions\":[{\"offset\":16,\"word\":3257008128},{\"offset\":20," \
     "\"word\":2181062657},null]"
 
@@ -922,9 +919,9 @@ test-support: |
    */
   static void ResultLine(
     const NopinionReqReportSarifLog_Context *ctx,
-    int                           index,
-    char                         *buf,
-    size_t                        size
+    int                                      index,
+    char                                    *buf,
+    size_t                                   size
   )
   {
     const char *line = ctx->out;
@@ -954,11 +951,14 @@ test-support: |
     buf[ n ] = '\0';
   }
 
-  static void CheckLog( const NopinionReqReportSarifLog_Context *ctx, const char *success )
+  static void CheckLog(
+    const NopinionReqReportSarifLog_Context *ctx,
+    const char                              *success
+  )
   {
-    char        tail[ 128 ];
-    size_t      n = strlen( ctx->out );
-    size_t      m;
+    char   tail[ 128 ];
+    size_t n = strlen( ctx->out );
+    size_t m;
 
     (void) snprintf(
       tail,
@@ -975,8 +975,8 @@ test-support: |
 
   static void CheckHead(
     const NopinionReqReportSarifLog_Context *ctx,
-    int                           index,
-    bool                          possible
+    int                                      index,
+    bool                                     possible
   )
   {
     char line[ 1024 ];
@@ -1025,12 +1025,8 @@ test-support: |
     T_eq_int( strncmp( last, head, sizeof( head ) - 1 ), 0 );
     end = strchr( last + sizeof( head ) - 1, '}' );
     T_assert_not_null( end );
-    (void) snprintf(
-      expected,
-      sizeof( expected ),
-      "}}%s],\"invocations\":",
-      rest
-    );
+    (void)
+      snprintf( expected, sizeof( expected ), "}}%s],\"invocations\":", rest );
     T_eq_int( strncmp( end, expected, strlen( expected ) ), 0 );
   }
 
@@ -1055,8 +1051,12 @@ test-support: |
     if ( ctx->member && ctx->fail_skip != 2 ) {
       const char *last = LastLine( ctx );
 
-      (void)
-        snprintf( prefix, sizeof( prefix ), "\"artifacts\":[{\"location\":%s", a );
+      (void) snprintf(
+        prefix,
+        sizeof( prefix ),
+        "\"artifacts\":[{\"location\":%s",
+        a
+      );
       T_not_null( strstr( last, prefix ) );
 
       if ( b != NULL ) {
@@ -1068,8 +1068,8 @@ test-support: |
   /* Checks that each result line holds the strings */
   static void CheckEach(
     const NopinionReqReportSarifLog_Context *ctx,
-    const char                   *a,
-    const char                   *b
+    const char                              *a,
+    const char                              *b
   )
   {
     char line[ 1024 ];

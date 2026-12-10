@@ -1,0 +1,12 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links: []
+organization: National Institute of Standards and Technology
+reference-type: manual
+title: Secure Hash Standard (SHS), FIPS PUB 180-4
+type: reference
+work-hash: null
+work-url: https://doi.org/10.6028/NIST.FIPS.180-4
+year: '2015'
