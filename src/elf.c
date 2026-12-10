@@ -92,6 +92,8 @@ typedef struct {
   const char             *file;
   const char             *member;
   size_t                  member_length;
+  const uint8_t          *file_data;
+  size_t                  file_size;
   const definition_table *definitions;
 } elf_input;
 
@@ -737,6 +739,9 @@ static void check_elf( const elf_input *in, void *arg )
 
     ctx.far = NULL;
     ctx.far_count = 0;
+    ctx.file_data = in->file_data;
+    ctx.file_size = in->file_size;
+    ctx.member_size = in->size;
 
     for ( i = 0; i < ctx.count; ++i ) {
       ctx.target[ i ] = UNKNOWN;
@@ -784,6 +789,8 @@ static void visit_members(
   elf_input   in;
 
   in.file = file;
+  in.file_data = data;
+  in.file_size = size;
   in.definitions = arg;
 
   while ( pos + 60 <= size ) {
@@ -861,7 +868,7 @@ void check_buffer( const char *file, const uint8_t *data, size_t size )
   } else if ( size >= 8 && memcmp( data, "!<thin>\n", 8 ) == 0 ) {
     error( file, NULL, 0, "thin archives are not supported" );
   } else {
-    elf_input in = { data, size, 0, file, NULL, 0, NULL };
+    elf_input in = { data, size, 0, file, NULL, 0, data, size, NULL };
     check_elf( &in, NULL );
   }
 }

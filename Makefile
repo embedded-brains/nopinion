@@ -9,7 +9,7 @@ CFLAGS ?= -O2 -g
 WARNINGS = -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Wshadow -Wconversion
 
 LIB_SOURCES = asi1c.c cli.c decode.c elf.c flow.c powerdown.c report.c \
-	tn0009.c tn0011.c tn0012.c tn0013.c tn0016.c tn0018.c
+	sha256.c tn0009.c tn0011.c tn0012.c tn0013.c tn0016.c tn0018.c
 
 SOURCES = $(LIB_SOURCES) main.c
 

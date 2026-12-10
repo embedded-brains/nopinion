@@ -139,7 +139,9 @@ static void print_uri( const char *s, size_t n )
 static artifact *new_artifact(
   const section_context *ctx,
   const char            *uri,
-  size_t                 uri_length
+  size_t                 uri_length,
+  const uint8_t         *data,
+  size_t                 size
 )
 {
   artifact *a = malloc( sizeof( *a ) + uri_length + 1 );
@@ -155,6 +157,8 @@ static artifact *new_artifact(
   a->relative_base = NULL;
   a->member = NULL;
   a->member_length = uri_length;
+  a->member_offset = 0;
+  sha256( data, size, a->digest );
   memcpy( a->uri, uri, uri_length );
   a->uri[ uri_length ] = '\0';
   *opts.artifact_tail = a;
@@ -163,19 +167,15 @@ static artifact *new_artifact(
   return a;
 }
 
-static bool has_uri( const artifact *a, const char *uri, size_t uri_length )
-{
-  return a->member_length == uri_length &&
-         memcmp( a->uri, uri, uri_length ) == 0;
-}
-
 /* Returns the artifact of the archive with the URI and the base, or NULL */
-static artifact *find_archive( const char *uri, size_t n, const base *b )
+static artifact *find_archive( const char *uri, const base *b )
 {
   artifact *a;
 
   for ( a = opts.artifacts; a != NULL; a = a->next ) {
-    if ( a->member == NULL && a->relative_base == b && has_uri( a, uri, n ) ) {
+    if (
+      a->member == NULL && a->relative_base == b && strcmp( a->uri, uri ) == 0
+    ) {
       return a;
     }
   }
@@ -183,13 +183,15 @@ static artifact *find_archive( const char *uri, size_t n, const base *b )
   return NULL;
 }
 
-/* Returns the artifact of the member with the name in the archive, or NULL */
-static artifact *find_member( const char *name, size_t n, size_t parent )
+/* Returns the artifact of the member at the offset of the archive, or NULL */
+static artifact *find_member( size_t offset, size_t parent )
 {
   artifact *a;
 
   for ( a = opts.artifacts; a != NULL; a = a->next ) {
-    if ( a->member != NULL && a->parent == parent && has_uri( a, name, n ) ) {
+    if (
+      a->member != NULL && a->parent == parent && a->member_offset == offset
+    ) {
       return a;
     }
   }
@@ -213,10 +215,16 @@ static const artifact *member_artifact( const section_context *ctx )
     const char *uri = opts.relative != NULL ? opts.relative : ctx->file;
     size_t      n = strlen( uri );
 
-    opts.archive = find_archive( uri, n, opts.relative_base );
+    opts.archive = find_archive( uri, opts.relative_base );
 
     if ( opts.archive == NULL ) {
-      opts.archive = new_artifact( ctx, uri, n );
+      opts.archive = new_artifact(
+        ctx,
+        uri,
+        n,
+        ctx->file_data,
+        ctx->file_size
+      );
 
       if ( opts.archive == NULL ) {
         opts.artifacts_failed = true;
@@ -227,16 +235,19 @@ static const artifact *member_artifact( const section_context *ctx )
     }
   }
 
-  /* The sections of one member share the pointer to its name */
-  if ( opts.member == NULL || opts.member->member != ctx->member ) {
-    artifact *member = find_member(
-      ctx->member,
-      ctx->member_length,
-      opts.archive->index
-    );
+  if (
+    opts.member == NULL || opts.member->member_offset != ctx->member_offset
+  ) {
+    artifact *member = find_member( ctx->member_offset, opts.archive->index );
 
     if ( member == NULL ) {
-      member = new_artifact( ctx, ctx->member, ctx->member_length );
+      member = new_artifact(
+        ctx,
+        ctx->member,
+        ctx->member_length,
+        ctx->file_data + ctx->member_offset,
+        ctx->member_size
+      );
 
       if ( member == NULL ) {
         opts.artifacts_failed = true;
@@ -244,6 +255,7 @@ static const artifact *member_artifact( const section_context *ctx )
       }
 
       member->parent = opts.archive->index;
+      member->member_offset = ctx->member_offset;
     }
 
     member->member = ctx->member;
@@ -470,16 +482,26 @@ void report_end( void )
 
     while ( a != NULL ) {
       artifact *next = a->next;
+      size_t    k;
 
       fputs( "{\"location\":{\"uri\":", opts.out );
 
       if ( a->member == NULL ) {
         print_top_level( a->uri, a->relative_base );
-        fputs( "}}", opts.out );
+        fputc( '}', opts.out );
       } else {
         print_uri( a->uri, a->member_length );
-        fprintf( opts.out, "},\"parentIndex\":%zu}", a->parent );
+        fprintf( opts.out, "},\"parentIndex\":%zu", a->parent );
       }
+
+      /* SARIF section 3.24.11 */
+      fputs( ",\"hashes\":{\"sha-256\":\"", opts.out );
+
+      for ( k = 0; k < sizeof( a->digest ); ++k ) {
+        fprintf( opts.out, "%02x", a->digest[ k ] );
+      }
+
+      fputs( "\"}}", opts.out );
 
       fputs( next != NULL ? "," : "]", opts.out );
       free( a );

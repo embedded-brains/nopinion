@@ -35,7 +35,8 @@ Results Interchange Format (SARIF) Version 2.1.0. With the option
 relative to the URI base id `NAME`. The option may repeat, and the longest
 directory which contains a file applies. The log does not hold the absolute
 paths of the directories, so a reader of the log resolves each `NAME`. A
-member of an archive is a nested artifact of its archive.
+member of an archive is a nested artifact of its archive. Each artifact
+carries the SHA-256 message digest of its content.
 
 nopinion follows a relocated CALL instruction of a relocatable file to its
 target, where the GNU linker binds the call to a known definition. This is a

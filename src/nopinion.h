@@ -128,6 +128,9 @@ typedef struct {
   size_t         symbol_count;
   far_insn      *far;
   long           far_count;
+  const uint8_t *file_data;
+  size_t         file_size;
+  size_t         member_size;
 } section_context;
 
 /*
@@ -152,7 +155,9 @@ typedef struct {
 
 /*
  * An artifact of the SARIF log: an archive, or a member of an archive with
- * the index of the archive as its parent
+ * the index of the archive as its parent.  The offset of its data in the
+ * archive identifies a member.  The digest is the SHA-256 message digest of
+ * the archive or of the member.
  */
 typedef struct artifact {
   struct artifact *next;
@@ -161,6 +166,8 @@ typedef struct artifact {
   const base      *relative_base;
   const char      *member;
   size_t           member_length;
+  size_t           member_offset;
+  uint8_t          digest[ 32 ];
   char             uri[];
 } artifact;
 
@@ -281,6 +288,11 @@ void check_asi_1c( const section_context *ctx, long i );
 /* powerdown.c */
 
 void check_power_down( const section_context *ctx, long i );
+
+/* sha256.c */
+
+/* Writes the SHA-256 message digest of 32 bytes of the data */
+void sha256( const uint8_t *data, size_t size, uint8_t *digest );
 
 /* elf.c */
 
