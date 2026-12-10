@@ -47,18 +47,24 @@ void *__wrap_mmap(
 
 static unsigned int fail_next;
 
-static unsigned int skip_malloc;
+static unsigned int skip_calls;
 
 void TxFailNext( unsigned int functions )
 {
   fail_next = functions;
-  skip_malloc = 0;
+  skip_calls = 0;
 }
 
 void TxFailMallocAfter( unsigned int skip )
 {
   fail_next = TX_FAIL_MALLOC;
-  skip_malloc = skip;
+  skip_calls = skip;
+}
+
+void TxFailCallocAfter( unsigned int skip )
+{
+  fail_next = TX_FAIL_CALLOC;
+  skip_calls = skip;
 }
 
 static bool Fail( unsigned int function )
@@ -67,8 +73,8 @@ static bool Fail( unsigned int function )
     return false;
   }
 
-  if ( function == TX_FAIL_MALLOC && skip_malloc > 0 ) {
-    --skip_malloc;
+  if ( skip_calls > 0 ) {
+    --skip_calls;
     return false;
   }
 

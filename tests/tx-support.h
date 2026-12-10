@@ -20,7 +20,7 @@
 
 #define TX_MAX_RELOCATIONS 8
 
-#define TX_MAX_SYMBOLS 8
+#define TX_MAX_SYMBOLS 160
 
 typedef struct {
   const char *name;
@@ -29,18 +29,28 @@ typedef struct {
   uint16_t    shndx;
 } TxSymbol;
 
+#define TX_MAX_CODE_2 8
+
 typedef struct {
-  uint32_t code[ TX_MAX_CODE ];
-  size_t count;
-  bool executable;
-  uint32_t address;
-  uint32_t alignment;
-  uint32_t relocations[ TX_MAX_RELOCATIONS ];
-  size_t relocation_count;
-  bool rel;
-  uint32_t relocation_info;
-  TxSymbol symbols[ TX_MAX_SYMBOLS ];
-  size_t symbol_count;
+  uint32_t offset;
+  uint32_t info;
+  uint32_t addend;
+} TxRelocation;
+
+typedef struct {
+  uint32_t     code[ TX_MAX_CODE ];
+  size_t       count;
+  uint32_t     code_2[ TX_MAX_CODE_2 ];
+  size_t       count_2;
+  bool         executable;
+  uint32_t     address;
+  uint32_t     alignment;
+  TxRelocation relocations[ TX_MAX_RELOCATIONS ];
+  size_t       relocation_count;
+  bool         rel;
+  uint32_t     relocation_info;
+  TxSymbol     symbols[ TX_MAX_SYMBOLS ];
+  size_t       symbol_count;
 } TxImage;
 
 /* The section indices of an ELF file which TxBuildElf() writes */
@@ -53,6 +63,11 @@ typedef struct {
 #define TX_SECTION_SHSTRTAB 4
 
 #define TX_SECTION_RELA 5
+
+/* The second code section .text.g, if the image has instructions for it */
+#define TX_SECTION_TEXT_2 6
+
+#define TX_R_SPARC_WDISP30 7
 
 #define TX_FAIL_CALLOC 0x1U
 
@@ -67,6 +82,9 @@ void TxFailNext( unsigned int functions );
 
 /* Lets the call of malloc() after the skipped calls fail */
 void TxFailMallocAfter( unsigned int skip );
+
+/* Lets the call of calloc() after the skipped calls fail */
+void TxFailCallocAfter( unsigned int skip );
 
 /* Adds a symbol, the first symbol replaces the default symbol f */
 void TxAddSymbol(
@@ -124,9 +142,26 @@ void TxAppend( TxImage *image, uint32_t instruction );
 void TxAddRelocation( TxImage *image, size_t index );
 
 /*
+ * Adds a relocation of the type and the addend against the symbol index to
+ * the instruction of the index.
+ */
+void TxAddRelocationTo(
+  TxImage *image,
+  size_t   index,
+  uint32_t type,
+  uint32_t symbol,
+  uint32_t addend
+);
+
+/* Appends the instruction to the second code section */
+void TxAppend2( TxImage *image, uint32_t instruction );
+
+/*
  * Writes the ELF file of the image to the buffer and returns its size.  The
  * file holds the code section .text, the function symbol f at its start,
- * and a relocation section for each relocation of the image.
+ * and a relocation section for the relocations of the image.  With
+ * instructions for the second code section, the file holds the relocation
+ * section and the code section .text.g after it.
  */
 size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size );
 
@@ -253,6 +288,8 @@ uint32_t TxCasa( void );
 uint32_t TxCbccc( int32_t disp22 );
 
 uint32_t TxStfsr( void );
+
+uint32_t TxSave( void );
 
 uint32_t TxTicc( uint32_t cond );
 

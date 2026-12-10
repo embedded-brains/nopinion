@@ -23,7 +23,7 @@
 #define REL_SIZE 8
 
 static const char section_names[] =
-  "\0.text\0.symtab\0.strtab\0.shstrtab\0.rela.text";
+  "\0.text\0.symtab\0.strtab\0.shstrtab\0.rela.text\0.text.g";
 
 #define NAME_TEXT 1
 
@@ -34,6 +34,8 @@ static const char section_names[] =
 #define NAME_SHSTRTAB 23
 
 #define NAME_RELA 33
+
+#define NAME_TEXT_2 44
 
 static uint8_t elf_buffer[ 4096 ];
 
@@ -67,9 +69,32 @@ void TxAppend( TxImage *image, uint32_t instruction )
 
 void TxAddRelocation( TxImage *image, size_t index )
 {
+  TxAddRelocationTo( image, index, 0, 0, 0 );
+}
+
+void TxAddRelocationTo(
+  TxImage *image,
+  size_t   index,
+  uint32_t type,
+  uint32_t symbol,
+  uint32_t addend
+)
+{
+  TxRelocation *r;
+
   T_assert_lt_sz( image->relocation_count, (size_t) TX_MAX_RELOCATIONS );
-  image->relocations[ image->relocation_count ] = (uint32_t) ( 4 * index );
+  r = &image->relocations[ image->relocation_count ];
+  r->offset = (uint32_t) ( 4 * index );
+  r->info = ( symbol << 8 ) | type;
+  r->addend = addend;
   ++image->relocation_count;
+}
+
+void TxAppend2( TxImage *image, uint32_t instruction )
+{
+  T_assert_lt_sz( image->count_2, (size_t) TX_MAX_CODE_2 );
+  image->code_2[ image->count_2 ] = instruction;
+  ++image->count_2;
 }
 
 void TxAddSymbol(
@@ -154,7 +179,9 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
   uint32_t        entry = image->rel ? REL_SIZE : RELA_SIZE;
   uint32_t        text_offset = ELF_HEADER_SIZE;
   uint32_t        text_size = (uint32_t) ( 4 * image->count );
-  uint32_t        symtab_offset = text_offset + text_size;
+  uint32_t        text_2_offset = text_offset + text_size;
+  uint32_t        text_2_size = (uint32_t) ( 4 * image->count_2 );
+  uint32_t        symtab_offset = text_2_offset + text_2_size;
   uint32_t        symtab_size;
   uint32_t        strtab_offset;
   uint32_t        strtab_size;
@@ -163,7 +190,9 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
   uint32_t        rela_offset;
   uint32_t        rela_size;
   uint32_t        section_offset;
-  uint32_t        section_count = image->relocation_count > 0 ? 6 : 5;
+  uint32_t        section_count = image->count_2 > 0            ? 7
+                                  : image->relocation_count > 0 ? 6
+                                                                : 5;
   uint32_t        total;
   uint32_t        name;
   uint8_t        *sh;
@@ -208,6 +237,10 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
     TxPut32( buf + text_offset + 4 * i, image->code[ i ] );
   }
 
+  for ( i = 0; i < image->count_2; ++i ) {
+    TxPut32( buf + text_2_offset + 4 * i, image->code_2[ i ] );
+  }
+
   name = 1;
 
   for ( i = 0; i < symbol_count; ++i ) {
@@ -228,7 +261,14 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
   memcpy( buf + shstrtab_offset, section_names, shstrtab_size );
 
   for ( i = 0; i < image->relocation_count; ++i ) {
-    TxPut32( buf + rela_offset + entry * i, image->relocations[ i ] );
+    uint8_t *r = buf + rela_offset + entry * i;
+
+    TxPut32( r, image->relocations[ i ].offset );
+    TxPut32( r + 4, image->relocations[ i ].info );
+
+    if ( !image->rel ) {
+      TxPut32( r + 8, image->relocations[ i ].addend );
+    }
   }
 
   sh = buf + section_offset + SECTION_HEADER_SIZE;
@@ -288,7 +328,7 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
     0
   );
 
-  if ( image->relocation_count > 0 ) {
+  if ( section_count > 5 ) {
     sh += SECTION_HEADER_SIZE;
     PutSection(
       sh,
@@ -302,6 +342,23 @@ size_t TxBuildElf( const TxImage *image, uint8_t *buf, size_t size )
       image->relocation_info,
       4,
       entry
+    );
+  }
+
+  if ( section_count > 6 ) {
+    sh += SECTION_HEADER_SIZE;
+    PutSection(
+      sh,
+      NAME_TEXT_2,
+      1,
+      6,
+      0,
+      text_2_offset,
+      text_2_size,
+      0,
+      0,
+      4,
+      0
     );
   }
 
@@ -657,6 +714,12 @@ uint32_t TxStfsr( void )
 {
   /* STFSR [%o0], section B.5 */
   return TxFormat3Reg( 3, 0x25, 0, TX_O0, TX_G0 );
+}
+
+uint32_t TxSave( void )
+{
+  /* SAVE %sp, -96, %sp, section B.20 */
+  return TxFormat3Imm( 2, 0x3c, 14, 14, -96 );
 }
 
 uint32_t TxTicc( uint32_t cond )

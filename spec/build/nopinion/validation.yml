@@ -25,6 +25,7 @@ source:
 - nopinion/tests/tc-report-sarif-artifacts.c
 - nopinion/tests/tc-input-file.c
 - nopinion/tests/tc-input-archive.c
+- nopinion/tests/tc-input-call-targets.c
 - nopinion/tests/tc-input-relocations.c
 - nopinion/tests/tc-input-symbols.c
 - nopinion/tests/tc-input-elf.c
