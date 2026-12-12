@@ -18,6 +18,7 @@ specification drives the code. Each behaviour has a requirement item below
 | `make check` | builds the program and the validation test program, then runs the tests |
 | `make coverage` | runs the tests with `--coverage` and fails below 100% lines or branches |
 | `make generate SPEC_VENV=<venv>` | regenerates `tests/tc-*.c` and `tests/ts-nopinion.c` from the items |
+| `make publish` | increments the version 0.X-1.0 to 0.X.0, commits it, runs `make check coverage`, pushes `main` with the tag `v0.X.0` and creates the GitHub release |
 
 `make generate` needs a Python environment with specware and the `rtems`
 repository as a sibling directory. `specitems.yml` loads `../rtems/spec`

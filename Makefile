@@ -86,6 +86,43 @@ generate:
 	  --clang-format-style=file:.clang-format \
 	  $$(grep -rl '^test-target: nopinion/tests/' spec/nopinion | sort)
 
+VERSION_FILE = src/nopinion.h
+
+# The release increments the minor version 0.X-1.0 of VERSION_FILE to 0.X.0.
+publish:
+	@set -e; \
+	if test -n "$$(git status --porcelain)"; then \
+	  echo "publish: the working tree is not clean" >&2; exit 1; \
+	fi; \
+	if test "$$(git symbolic-ref --short HEAD)" != main; then \
+	  echo "publish: the current branch is not main" >&2; exit 1; \
+	fi; \
+	git fetch -q origin main; \
+	if test "$$(git rev-parse HEAD)" != "$$(git rev-parse origin/main)"; then \
+	  echo "publish: main differs from origin/main" >&2; exit 1; \
+	fi; \
+	minor=$$(sed -n 's/^#define NOPINION_VERSION "0\.\([0-9][0-9]*\)\.0"$$/\1/p' \
+	  $(VERSION_FILE)); \
+	if test -z "$$minor"; then \
+	  echo "publish: $(VERSION_FILE) has no version 0.X.0" >&2; exit 1; \
+	fi; \
+	version=0.$$((minor + 1)).0; \
+	if git rev-parse -q --verify "refs/tags/v$$version" >/dev/null; then \
+	  echo "publish: the tag v$$version exists" >&2; exit 1; \
+	fi; \
+	sed -i "s/^#define NOPINION_VERSION \".*\"$$/#define NOPINION_VERSION \"$$version\"/" \
+	  $(VERSION_FILE); \
+	git commit -q -s -m "chore: Release nopinion $$version" \
+	  -m "Set the version of the errata checker to $$version." $(VERSION_FILE); \
+	if ! make check coverage; then \
+	  echo "publish: the checks failed, undo with git reset --keep HEAD~1" >&2; \
+	  exit 1; \
+	fi; \
+	git tag -a "v$$version" -m "nopinion $$version"; \
+	git push --atomic origin HEAD:refs/heads/main "refs/tags/v$$version"; \
+	gh release create "v$$version" -R embedded-brains/nopinion \
+	  --title "nopinion $$version" --generate-notes
+
 COMMIT_BASE ?= main
 
 COMMITLINT_ARGS ?= --from $(COMMIT_BASE) --to HEAD
@@ -117,4 +154,4 @@ clean:
 	rm -f nopinion
 	rm -rf $(BUILD) $(COVERAGE)
 
-.PHONY: all check clean commitlint coverage generate hooks
+.PHONY: all check clean commitlint coverage generate hooks publish
