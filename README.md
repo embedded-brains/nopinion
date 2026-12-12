@@ -38,6 +38,9 @@ paths of the directories, so a reader of the log resolves each `NAME`. A
 member of an archive is a nested artifact of its archive. Each artifact
 carries the SHA-256 message digest of its content.
 
+The option `-V` prints the version of nopinion, so that a build can check
+which nopinion it runs.
+
 nopinion follows a relocated CALL instruction of a relocatable file to its
 target, where the GNU linker binds the call to a known definition. This is a
 local symbol or a global symbol of the same file, or the first global

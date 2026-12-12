@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#define NOPINION_VERSION "0.4.0"
+
 #define NOTE_0009 0x1U
 
 #define NOTE_0011 0x2U

@@ -127,6 +127,7 @@ static void usage( FILE *out )
     out,
     "usage: nopinion [-b NAME=DIR] [-f FORMAT] [-p PART] [-t ERRATA] [-i] [-q]\n"
     "                [-s] [-v] FILE...\n"
+    "       nopinion -V\n"
     "\n"
     "Scans SPARC ELF files and archives for the instruction sequences of\n"
     "the errata GRLIB-TN-0009, -0011, -0012, -0013, -0016 and -0018, of\n"
@@ -149,6 +150,7 @@ static void usage( FILE *out )
     "  -q         report nothing, only set the exit status\n"
     "  -s         print statistics to the standard error\n"
     "  -v         print the instruction words of each sequence\n"
+    "  -V         print the version and exit\n"
     "\n"
     "Exit status: 0 no sequence found, 1 a sequence found, 2 an error\n"
   );
@@ -261,7 +263,7 @@ static int run( int argc, char **argv, FILE *out, FILE *err )
   opterr = 0;
   optind = 0;
 
-  while ( ( opt = getopt( argc, argv, "b:f:hip:qst:v" ) ) != -1 ) {
+  while ( ( opt = getopt( argc, argv, "b:f:hip:qst:vV" ) ) != -1 ) {
     switch ( opt ) {
       case 'b':
         if ( add_base( optarg, argc, err ) != 0 ) {
@@ -312,6 +314,9 @@ static int run( int argc, char **argv, FILE *out, FILE *err )
       case 'v':
         opts.verbose = true;
         break;
+      case 'V':
+        fprintf( out, "nopinion %s\n", NOPINION_VERSION );
+        return 0;
       default:
         usage( err );
         return 2;
