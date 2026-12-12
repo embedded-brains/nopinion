@@ -430,6 +430,8 @@ void report_begin( void )
       "{\"version\":\"2.1.0\",\"$schema\":\"https://docs.oasis-open.org/"
       "sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json\","
       "\"runs\":[{\"tool\":{\"driver\":{\"name\":\"nopinion\","
+      "\"version\":\"" NOPINION_VERSION "\","
+      "\"semanticVersion\":\"" NOPINION_VERSION "\","
       "\"informationUri\":\"https://github.com/embedded-brains/nopinion\"}},",
       opts.out
     );
