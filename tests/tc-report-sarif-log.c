@@ -415,11 +415,12 @@ static const char *const *const NopinionReqReportSarifLog_PreDesc[] = {
   NULL
 };
 
-#define HEAD                                                                \
-  "{\"version\":\"2.1.0\",\"$schema\":\"https://docs.oasis-open.org/sarif/" \
-  "sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json\",\"runs\":[{"  \
-  "\"tool\":{\"driver\":{\"name\":\"nopinion\",\"informationUri\":"         \
-  "\"https://github.com/embedded-brains/nopinion\"}},"
+#define HEAD                                                                    \
+  "{\"version\":\"2.1.0\",\"$schema\":\"https://docs.oasis-open.org/sarif/"     \
+  "sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json\",\"runs\":[{"      \
+  "\"tool\":{\"driver\":{\"name\":\"nopinion\",\"version\":\"" NOPINION_VERSION \
+  "\",\"semanticVersion\":\"" NOPINION_VERSION "\","                            \
+  "\"informationUri\":\"https://github.com/embedded-brains/nopinion\"}},"
 
 /* ST [%o0], %g1 is 0xc2220000 and ADD %g1, 1, %g1 is 0x82006001 */
 #define DEFINITE_AT_0                                                   \
@@ -1176,8 +1177,8 @@ static void NopinionReqReportSarifLog_Post_Log_Check(
     case NopinionReqReportSarifLog_Post_Log_Successful: {
       /*
        * The errata checker shall write one SARIF log with one run of the tool
-       * nopinion and one invocation whose property executionSuccessful is
-       * true.
+       * nopinion in its version and one invocation whose property
+       * executionSuccessful is true.
        */
       CheckLog( ctx, "true" );
       break;
@@ -1186,8 +1187,8 @@ static void NopinionReqReportSarifLog_Post_Log_Check(
     case NopinionReqReportSarifLog_Post_Log_Failed: {
       /*
        * The errata checker shall write one SARIF log with one run of the tool
-       * nopinion and one invocation whose property executionSuccessful is
-       * false.
+       * nopinion in its version and one invocation whose property
+       * executionSuccessful is false.
        */
       CheckLog( ctx, "false" );
       break;

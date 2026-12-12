@@ -68,6 +68,7 @@ typedef enum {
   NopinionReqCliOptions_Pre_Option_FormatText,
   NopinionReqCliOptions_Pre_Option_FormatUnknown,
   NopinionReqCliOptions_Pre_Option_Help,
+  NopinionReqCliOptions_Pre_Option_Version,
   NopinionReqCliOptions_Pre_Option_Indirect,
   NopinionReqCliOptions_Pre_Option_Quiet,
   NopinionReqCliOptions_Pre_Option_Statistics,
@@ -104,6 +105,7 @@ typedef enum {
 
 typedef enum {
   NopinionReqCliOptions_Post_Output_Usage,
+  NopinionReqCliOptions_Post_Output_Version,
   NopinionReqCliOptions_Post_Output_Empty,
   NopinionReqCliOptions_Post_Output_Report,
   NopinionReqCliOptions_Post_Output_ReportIndirect,
@@ -129,7 +131,7 @@ typedef struct {
   uint16_t Pre_Option_NA : 1;
   uint16_t Pre_Files_NA : 1;
   uint16_t Post_Status : 2;
-  uint16_t Post_Output : 3;
+  uint16_t Post_Output : 4;
   uint16_t Post_Errors : 3;
 } NopinionReqCliOptions_Entry;
 
@@ -254,6 +256,7 @@ static const char *const NopinionReqCliOptions_PreDesc_Option[] = {
   "FormatText",
   "FormatUnknown",
   "Help",
+  "Version",
   "Indirect",
   "Quiet",
   "Statistics",
@@ -364,6 +367,16 @@ static void NopinionReqCliOptions_Pre_Option_Prepare(
        * While the option -h is given.
        */
       static const char *const options[] = { "-h", NULL };
+
+      ctx->options = options;
+      break;
+    }
+
+    case NopinionReqCliOptions_Pre_Option_Version: {
+      /*
+       * While the option -V is given.
+       */
+      static const char *const options[] = { "-V", NULL };
 
       ctx->options = options;
       break;
@@ -627,6 +640,15 @@ static void NopinionReqCliOptions_Post_Output_Check(
        * The errata checker shall write the usage text to the standard output.
        */
       T_eq_int( strncmp( ctx->out, "usage: nopinion ", 16 ), 0 );
+      break;
+    }
+
+    case NopinionReqCliOptions_Post_Output_Version: {
+      /*
+       * The errata checker shall write its name, a space and its version to
+       * the standard output.
+       */
+      T_eq_str( ctx->out, "nopinion " NOPINION_VERSION "\n" );
       break;
     }
 
@@ -959,6 +981,9 @@ NopinionReqCliOptions_Entries[] = {
   { 0, 0, 0, NopinionReqCliOptions_Post_Status_Success,
     NopinionReqCliOptions_Post_Output_Usage,
     NopinionReqCliOptions_Post_Errors_Empty },
+  { 0, 0, 0, NopinionReqCliOptions_Post_Status_Success,
+    NopinionReqCliOptions_Post_Output_Version,
+    NopinionReqCliOptions_Post_Errors_Empty },
   { 0, 0, 0, NopinionReqCliOptions_Post_Status_Finding,
     NopinionReqCliOptions_Post_Output_Possible,
     NopinionReqCliOptions_Post_Errors_Empty },
@@ -1005,12 +1030,12 @@ NopinionReqCliOptions_Entries[] = {
 
 static const uint8_t
 NopinionReqCliOptions_Map[] = {
-  0, 1, 7, 6, 2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 4, 4,
-  4, 4, 4, 4, 0, 1, 7, 6, 2, 8, 0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 0, 1, 10,
-  6, 2, 11, 0, 1, 9, 9, 2, 2, 0, 12, 13, 14, 15, 16, 0, 1, 17, 18, 2, 19, 0, 1,
-  7, 6, 2, 8, 0, 1, 1, 1, 2, 2, 0, 1, 1, 1, 2, 2, 0, 1, 1, 1, 2, 2, 0, 1, 7, 6,
-  2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0
+  0, 1, 8, 7, 2, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 4, 4,
+  4, 4, 4, 4, 0, 1, 8, 7, 2, 9, 0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6,
+  6, 6, 0, 1, 11, 7, 2, 12, 0, 1, 10, 10, 2, 2, 0, 13, 14, 15, 16, 17, 0, 1,
+  18, 19, 2, 20, 0, 1, 8, 7, 2, 9, 0, 1, 1, 1, 2, 2, 0, 1, 1, 1, 2, 2, 0, 1, 1,
+  1, 2, 2, 0, 1, 8, 7, 2, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
 /* clang-format on */
