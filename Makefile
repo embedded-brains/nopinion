@@ -98,8 +98,8 @@ publish:
 	  echo "publish: the current branch is not main" >&2; exit 1; \
 	fi; \
 	git fetch -q origin main; \
-	if test "$$(git rev-parse HEAD)" != "$$(git rev-parse origin/main)"; then \
-	  echo "publish: main differs from origin/main" >&2; exit 1; \
+	if ! git merge-base --is-ancestor origin/main HEAD; then \
+	  echo "publish: main does not contain origin/main" >&2; exit 1; \
 	fi; \
 	minor=$$(sed -n 's/^#define NOPINION_VERSION "0\.\([0-9][0-9]*\)\.0"$$/\1/p' \
 	  $(VERSION_FILE)); \
