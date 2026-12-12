@@ -33,6 +33,12 @@ post-conditions:
       T_eq_int( strncmp( ctx->out, "usage: nopinion ", 16 ), 0 );
     text: |
       The errata checker shall write the usage text to the standard output.
+  - name: Version
+    test-code: |
+      T_eq_str( ctx->out, "nopinion " NOPINION_VERSION "\n" );
+    text: |
+      The errata checker shall write its name, a space and its version to the
+      standard output.
   - name: Empty
     test-code: |
       T_eq_str( ctx->out, "" );
@@ -211,6 +217,13 @@ pre-conditions:
       ctx->options = options;
     text: |
       While the option -h is given.
+  - name: Version
+    test-code: |
+      static const char *const options[] = { "-V", NULL };
+
+      ctx->options = options;
+    text: |
+      While the option -V is given.
   - name: Indirect
     test-code: |
       static const char *const options[] = { "-i", NULL };
@@ -355,7 +368,7 @@ pre-conditions:
   test-epilogue: null
   test-prologue: null
 rationale: |
-  Dimension Option covers the options of the errata checker, 22 states.
+  Dimension Option covers the options of the errata checker, 23 states.
 
   Dimension Files covers the file operands, 6 states.
 
@@ -859,5 +872,14 @@ transition-map:
   pre-conditions:
     Option:
     - Help
+    Files: all
+- enabled-by: true
+  post-conditions:
+    Status: Success
+    Output: Version
+    Errors: Empty
+  pre-conditions:
+    Option:
+    - Version
     Files: all
 type: requirement
