@@ -183,6 +183,18 @@ typedef struct {
   char digest_2[ 65 ];
 
   /**
+   * @brief This member contains the expected loadable message digest of the
+   *   first member of an archive.
+   */
+  char loadable_1[ 65 ];
+
+  /**
+   * @brief This member contains the expected loadable message digest of the
+   *   second member of an archive.
+   */
+  char loadable_2[ 65 ];
+
+  /**
    * @brief This member contains the exit status.
    */
   int status;
@@ -252,11 +264,25 @@ static void Digest( const uint8_t *data, size_t size, char *digest )
   }
 }
 
+/* Writes the loadable message digest of the member as a hexadecimal string */
+static void LoadableDigest( const uint8_t *data, size_t size, char *digest )
+{
+  uint8_t d[ 32 ];
+  size_t  i;
+
+  T_assert_true( loadable_sha256( data, size, d ) );
+
+  for ( i = 0; i < sizeof( d ); ++i ) {
+    (void) snprintf( &digest[ 2 * i ], 3, "%02x", d[ i ] );
+  }
+}
+
 /*
  * Checks that the last line of the log holds the artifacts.  In the
  * template, @D stands for the temporary directory, @S for the name of the
  * second member, and @A, @1 and @2 for the hashes of the archive, the first
- * member and the second member.
+ * member and the second member.  @1 and @2 include the property bag with
+ * the loadable message digest.
  */
 static void CheckArtifacts(
   const NopinionReqReportSarifArtifacts_Context *ctx,
@@ -274,6 +300,7 @@ static void CheckArtifacts(
 
   while ( *template != '\0' ) {
     const char *digest = NULL;
+    const char *loadable = NULL;
 
     if ( template[ 0 ] != '@' ) {
       artifacts[ n ] = *template;
@@ -300,9 +327,11 @@ static void CheckArtifacts(
         break;
       case '1':
         digest = ctx->digest_1;
+        loadable = ctx->loadable_1;
         break;
       default:
         digest = ctx->digest_2;
+        loadable = ctx->loadable_2;
         break;
     }
 
@@ -312,6 +341,15 @@ static void CheckArtifacts(
         sizeof( artifacts ) - n,
         "\"hashes\":{\"sha-256\":\"%s\"}",
         digest
+      );
+    }
+
+    if ( loadable != NULL ) {
+      n += (size_t) snprintf(
+        &artifacts[ n ],
+        sizeof( artifacts ) - n,
+        ",\"properties\":{\"loadable-sha-256\":\"%s\"}",
+        loadable
       );
     }
 
@@ -514,9 +552,11 @@ static void NopinionReqReportSarifArtifacts_Post_Hashes_Check(
   switch ( state ) {
     case NopinionReqReportSarifArtifacts_Post_Hashes_Sha256: {
       /*
-       * The property hashes of each artifact shall hold the SHA-256 message
-       * digest of the archive or of the member in the property sha-256 as a
-       * lower-case hexadecimal string.
+       * Each artifact shall hold the SHA-256 message digest of the archive or
+       * of the member in the property sha-256 of its property hashes, and each
+       * member also its loadable message digest in the property
+       * loadable-sha-256 of its property bag, each as a lower-case hexadecimal
+       * string.
        */
       /* CheckArtifacts() checks the hashes of the artifacts */
       break;
@@ -660,6 +700,8 @@ static void NopinionReqReportSarifArtifacts_Action(
   Digest( archive.buf, archive.size, ctx->digest_archive );
   Digest( buf_1, size_1, ctx->digest_1 );
   Digest( buf_2, size_2, ctx->digest_2 );
+  LoadableDigest( buf_1, size_1, ctx->loadable_1 );
+  LoadableDigest( buf_2, size_2, ctx->loadable_2 );
   names[ 0 ] = ctx->files[ 0 ];
   names[ 1 ] = ctx->files[ 1 ];
 
