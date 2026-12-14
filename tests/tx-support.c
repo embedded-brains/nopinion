@@ -436,20 +436,33 @@ const char *TxMain( int argc, char **argv, int *status )
   return report_buffer;
 }
 
-const char *TxRemoveHashes( const char *log )
+/* Removes each occurrence of the prefix with its digest and its suffix */
+static void RemoveDigests( char *log, const char *prefix, const char *suffix )
 {
-  static const char prefix[] = ",\"hashes\":{\"sha-256\":\"";
-  char             *s = (char *) log;
-  char             *p;
+  size_t prefix_length = strlen( prefix );
+  size_t suffix_length = strlen( suffix );
+  size_t n = prefix_length + 64 + suffix_length;
+  char  *s = log;
+  char  *p;
 
   while ( ( p = strstr( s, prefix ) ) != NULL ) {
-    size_t n = sizeof( prefix ) - 1 + 64 + 2;
-
-    T_assert_eq_int( strncmp( p + n - 2, "\"}", 2 ), 0 );
+    T_assert_eq_int(
+      strncmp( p + prefix_length + 64, suffix, suffix_length ),
+      0
+    );
     memmove( p, p + n, strlen( p + n ) + 1 );
     s = p;
   }
+}
 
+const char *TxRemoveHashes( const char *log )
+{
+  RemoveDigests( (char *) log, ",\"hashes\":{\"sha-256\":\"", "\"}" );
+  RemoveDigests(
+    (char *) log,
+    ",\"properties\":{\"loadable-sha-256\":\"",
+    "\"}"
+  );
   return log;
 }
 

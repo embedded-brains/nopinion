@@ -133,8 +133,8 @@ const char *TxCheckFile( const char *file, unsigned int notes );
 const char *TxMain( int argc, char **argv, int *status );
 
 /*
- * Removes each property hashes of an artifact from the log in place and
- * returns the log.
+ * Removes each property hashes and each property loadable-sha-256 of an
+ * artifact from the log in place and returns the log.
  */
 const char *TxRemoveHashes( const char *log );
 

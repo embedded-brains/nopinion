@@ -159,6 +159,7 @@ static artifact *new_artifact(
   a->member_length = uri_length;
   a->member_offset = 0;
   sha256( data, size, a->digest );
+  a->loadable = false;
   memcpy( a->uri, uri, uri_length );
   a->uri[ uri_length ] = '\0';
   *opts.artifact_tail = a;
@@ -256,6 +257,11 @@ static const artifact *member_artifact( const section_context *ctx )
 
       member->parent = opts.archive->index;
       member->member_offset = ctx->member_offset;
+      member->loadable = loadable_sha256(
+        ctx->file_data + ctx->member_offset,
+        ctx->member_size,
+        member->loadable_digest
+      );
     }
 
     member->member = ctx->member;
@@ -503,7 +509,19 @@ void report_end( void )
         fprintf( opts.out, "%02x", a->digest[ k ] );
       }
 
-      fputs( "\"}}", opts.out );
+      fputs( "\"}", opts.out );
+
+      if ( a->loadable ) {
+        fputs( ",\"properties\":{\"loadable-sha-256\":\"", opts.out );
+
+        for ( k = 0; k < sizeof( a->loadable_digest ); ++k ) {
+          fprintf( opts.out, "%02x", a->loadable_digest[ k ] );
+        }
+
+        fputs( "\"}", opts.out );
+      }
+
+      fputc( '}', opts.out );
 
       fputs( next != NULL ? "," : "]", opts.out );
       free( a );

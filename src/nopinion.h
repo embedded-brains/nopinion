@@ -159,7 +159,8 @@ typedef struct {
  * An artifact of the SARIF log: an archive, or a member of an archive with
  * the index of the archive as its parent.  The offset of its data in the
  * archive identifies a member.  The digest is the SHA-256 message digest of
- * the archive or of the member.
+ * the archive or of the member.  A member which is a valid ELF file has the
+ * loadable digest, see loadable_sha256().
  */
 typedef struct artifact {
   struct artifact *next;
@@ -170,6 +171,8 @@ typedef struct artifact {
   size_t           member_length;
   size_t           member_offset;
   uint8_t          digest[ 32 ];
+  bool             loadable;
+  uint8_t          loadable_digest[ 32 ];
   char             uri[];
 } artifact;
 
