@@ -26,11 +26,17 @@
 
 #define SHT_REL 9
 
+#define SHT_NOBITS 8
+
+#define SHF_ALLOC 0x2
+
 #define SHF_EXECINSTR 0x4
 
 #define STT_NOTYPE 0
 
 #define STT_FUNC 2
+
+#define STT_SECTION 3
 
 #define SHN_UNDEF 0
 
@@ -660,6 +666,219 @@ static const char *header_error( const elf_input *in )
 static uint16_t elf_section_count( const elf_input *in )
 {
   return header_error( in ) == NULL ? get_be16( in->data + 48 ) : 0;
+}
+
+/* Appends the number as an unsigned big-endian integer of 32 bits */
+static void put_be32( sha256_context *sha, uint32_t value )
+{
+  uint8_t b[ 4 ];
+
+  b[ 0 ] = (uint8_t) ( value >> 24 );
+  b[ 1 ] = (uint8_t) ( value >> 16 );
+  b[ 2 ] = (uint8_t) ( value >> 8 );
+  b[ 3 ] = (uint8_t) value;
+  sha256_update( sha, b, sizeof( b ) );
+}
+
+/*
+ * Appends the length and the characters of the string at the offset inside
+ * the string table.  The end of the string table ends an unterminated
+ * string.
+ */
+static void put_string(
+  sha256_context *sha,
+  const char     *strings,
+  uint32_t        strings_size,
+  uint32_t        offset
+)
+{
+  size_t n = strnlen( strings + offset, strings_size - offset );
+
+  put_be32( sha, (uint32_t) n );
+  sha256_update( sha, (const uint8_t *) strings + offset, n );
+}
+
+/*
+ * The section names of an ELF file for the loadable message digest.  Each
+ * section name starts inside the section name string table.
+ */
+typedef struct {
+  const elf_input *in;
+  uint16_t         shnum;
+  const char      *names;
+  uint32_t         names_size;
+} loadable_file;
+
+static void put_section_name(
+  sha256_context      *sha,
+  const loadable_file *lf,
+  uint32_t             index
+)
+{
+  put_string(
+    sha,
+    lf->names,
+    lf->names_size,
+    get_be32( section_header( lf->in, index ) )
+  );
+}
+
+/* Appends the relocations of the relocation section header */
+static bool put_relocations(
+  sha256_context      *sha,
+  const loadable_file *lf,
+  const uint8_t       *rsh
+)
+{
+  uint32_t     type = get_be32( rsh + 4 );
+  uint32_t     entry = type == SHT_RELA ? 12 : 8;
+  uint32_t     off = get_be32( rsh + 16 );
+  uint32_t     size = get_be32( rsh + 20 );
+  symbol_table table;
+  uint32_t     i;
+
+  if (
+    !in_bounds( lf->in, off, size ) ||
+    !read_symbol_table( lf->in, lf->shnum, get_be32( rsh + 24 ), &table )
+  ) {
+    return false;
+  }
+
+  for ( i = 0; i + entry <= size; i += entry ) {
+    const uint8_t *r = lf->in->data + off + i;
+    uint32_t       info = get_be32( r + 4 );
+    uint32_t       index = info >> 8;
+    const uint8_t *sym;
+
+    if ( index >= table.count ) {
+      return false;
+    }
+
+    sym = table.symbols + 16 * (size_t) index;
+    put_be32( sha, type );
+    put_be32( sha, get_be32( r ) );
+    put_be32( sha, info & 0xff );
+    put_be32( sha, type == SHT_RELA ? get_be32( r + 8 ) : 0 );
+    sha256_update( sha, sym + 12, 1 );
+
+    if ( ( sym[ 12 ] & 0xf ) == STT_SECTION ) {
+      uint16_t shndx = get_be16( sym + 14 );
+
+      if ( shndx >= lf->shnum ) {
+        return false;
+      }
+
+      put_section_name( sha, lf, shndx );
+    } else {
+      uint32_t name = get_be32( sym );
+
+      if ( name >= table.strings_size ) {
+        return false;
+      }
+
+      put_string( sha, table.strings, table.strings_size, name );
+    }
+  }
+
+  return true;
+}
+
+/* Appends an allocated section and the relocations of it */
+static bool put_section(
+  sha256_context      *sha,
+  const loadable_file *lf,
+  uint32_t             index
+)
+{
+  const uint8_t *sh = section_header( lf->in, index );
+  uint32_t       type = get_be32( sh + 4 );
+  uint32_t       off = get_be32( sh + 16 );
+  uint32_t       size = get_be32( sh + 20 );
+  uint32_t       r;
+
+  put_section_name( sha, lf, index );
+  put_be32( sha, type );
+  put_be32( sha, get_be32( sh + 8 ) );
+  put_be32( sha, get_be32( sh + 32 ) );
+  put_be32( sha, size );
+
+  if ( type != SHT_NOBITS ) {
+    if ( !in_bounds( lf->in, off, size ) ) {
+      return false;
+    }
+
+    sha256_update( sha, lf->in->data + off, size );
+  }
+
+  for ( r = 0; r < lf->shnum; ++r ) {
+    const uint8_t *rsh = section_header( lf->in, r );
+    uint32_t       rtype = get_be32( rsh + 4 );
+
+    if (
+      ( rtype == SHT_REL || rtype == SHT_RELA ) &&
+      get_be32( rsh + 28 ) == index && !put_relocations( sha, lf, rsh )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool loadable_sha256( const uint8_t *data, size_t size, uint8_t *digest )
+{
+  elf_input      in;
+  loadable_file  lf;
+  sha256_context sha;
+  uint32_t       s;
+
+  memset( &in, 0, sizeof( in ) );
+  in.data = data;
+  in.size = size;
+
+  if ( header_error( &in ) != NULL ) {
+    return false;
+  }
+
+  lf.in = &in;
+  lf.shnum = get_be16( data + 48 );
+  lf.names = NULL;
+  lf.names_size = 0;
+  sha256_init( &sha );
+  sha256_update( &sha, data + 4, 2 );
+  sha256_update( &sha, data + 18, 2 );
+  sha256_update( &sha, data + 36, 4 );
+
+  if ( lf.shnum > 0 ) {
+    const uint8_t *strsh = section_header( &in, get_be16( data + 50 ) );
+    uint32_t       stroff = get_be32( strsh + 16 );
+
+    lf.names_size = get_be32( strsh + 20 );
+
+    if ( !in_bounds( &in, stroff, lf.names_size ) ) {
+      return false;
+    }
+
+    lf.names = (const char *) data + stroff;
+  }
+
+  for ( s = 0; s < lf.shnum; ++s ) {
+    if ( get_be32( section_header( &in, s ) ) >= lf.names_size ) {
+      return false;
+    }
+  }
+
+  for ( s = 0; s < lf.shnum; ++s ) {
+    if (
+      ( get_be32( section_header( &in, s ) + 8 ) & SHF_ALLOC ) != 0 &&
+      !put_section( &sha, &lf, s )
+    ) {
+      return false;
+    }
+  }
+
+  sha256_final( &sha, digest );
+  return true;
 }
 
 static void check_elf( const elf_input *in, void *arg )

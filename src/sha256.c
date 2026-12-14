@@ -136,10 +136,10 @@ static void compress( uint32_t *h, const uint8_t *block )
   h[ 7 ] += hh;
 }
 
-void sha256( const uint8_t *data, size_t size, uint8_t *digest )
+void sha256_init( sha256_context *ctx )
 {
   /* FIPS PUB 180-4 section 5.3.3 */
-  uint32_t h[ 8 ] = {
+  static const uint32_t initial[ 8 ] = {
     0x6a09e667,
     0xbb67ae85,
     0x3c6ef372,
@@ -149,33 +149,79 @@ void sha256( const uint8_t *data, size_t size, uint8_t *digest )
     0x1f83d9ab,
     0x5be0cd19
   };
-  uint8_t  tail[ 128 ];
-  size_t   rest = size % 64;
-  size_t   tail_size = rest < 56 ? 64 : 128;
-  uint64_t bits = (uint64_t) size * 8;
-  size_t   i;
 
-  for ( i = 0; i + 64 <= size; i += 64 ) {
-    compress( h, data + i );
+  memcpy( ctx->h, initial, sizeof( ctx->h ) );
+  ctx->used = 0;
+  ctx->size = 0;
+}
+
+void sha256_update( sha256_context *ctx, const uint8_t *data, size_t size )
+{
+  ctx->size += size;
+
+  if ( ctx->used > 0 ) {
+    size_t n = 64 - ctx->used;
+
+    if ( n > size ) {
+      n = size;
+    }
+
+    memcpy( ctx->block + ctx->used, data, n );
+    ctx->used += n;
+    data += n;
+    size -= n;
+
+    if ( ctx->used < 64 ) {
+      return;
+    }
+
+    compress( ctx->h, ctx->block );
+    ctx->used = 0;
   }
+
+  while ( size >= 64 ) {
+    compress( ctx->h, data );
+    data += 64;
+    size -= 64;
+  }
+
+  memcpy( ctx->block, data, size );
+  ctx->used = size;
+}
+
+void sha256_final( sha256_context *ctx, uint8_t *digest )
+{
+  uint8_t  tail[ 128 ];
+  size_t   tail_size = ctx->used < 56 ? 64 : 128;
+  uint64_t bits = ctx->size * 8;
+  size_t   i;
 
   /* FIPS PUB 180-4 section 5.1.1 */
   memset( tail, 0, sizeof( tail ) );
-  memcpy( tail, data + size - rest, rest );
-  tail[ rest ] = 0x80;
+  memcpy( tail, ctx->block, ctx->used );
+  tail[ ctx->used ] = 0x80;
 
   for ( i = 0; i < 8; ++i ) {
     tail[ tail_size - 1 - i ] = (uint8_t) ( bits >> ( 8 * i ) );
   }
 
   for ( i = 0; i < tail_size; i += 64 ) {
-    compress( h, tail + i );
+    compress( ctx->h, tail + i );
   }
 
   for ( i = 0; i < 8; ++i ) {
-    digest[ 4 * i ] = (uint8_t) ( h[ i ] >> 24 );
-    digest[ 4 * i + 1 ] = (uint8_t) ( h[ i ] >> 16 );
-    digest[ 4 * i + 2 ] = (uint8_t) ( h[ i ] >> 8 );
-    digest[ 4 * i + 3 ] = (uint8_t) h[ i ];
+    digest[ 4 * i ] = (uint8_t) ( ctx->h[ i ] >> 24 );
+    digest[ 4 * i + 1 ] = (uint8_t) ( ctx->h[ i ] >> 16 );
+    digest[ 4 * i + 2 ] = (uint8_t) ( ctx->h[ i ] >> 8 );
+    digest[ 4 * i + 3 ] = (uint8_t) ctx->h[ i ];
   }
+}
+
+void sha256( const uint8_t *data, size_t size, uint8_t *digest )
+{
+  sha256_context ctx;
+
+  sha256_init( &ctx );
+  sha256_update( &ctx, data, size );
+  sha256_final( &ctx, digest );
 }

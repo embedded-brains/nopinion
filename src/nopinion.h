@@ -293,12 +293,34 @@ void check_power_down( const section_context *ctx, long i );
 
 /* sha256.c */
 
+/* The state of a SHA-256 message digest which takes the message in parts */
+typedef struct {
+  uint32_t h[ 8 ];
+  uint8_t  block[ 64 ];
+  size_t   used;
+  uint64_t size;
+} sha256_context;
+
+void sha256_init( sha256_context *ctx );
+
+/* Appends the data to the message */
+void sha256_update( sha256_context *ctx, const uint8_t *data, size_t size );
+
+/* Writes the SHA-256 message digest of 32 bytes of the message */
+void sha256_final( sha256_context *ctx, uint8_t *digest );
+
 /* Writes the SHA-256 message digest of 32 bytes of the data */
 void sha256( const uint8_t *data, size_t size, uint8_t *digest );
 
 /* elf.c */
 
 void check_buffer( const char *file, const uint8_t *data, size_t size );
+
+/*
+ * Writes the SHA-256 message digest of the loadable content of the ELF file
+ * and returns true.  Returns false, if the file is no valid ELF file.
+ */
+bool loadable_sha256( const uint8_t *data, size_t size, uint8_t *digest );
 
 void check_file( const char *file );
 

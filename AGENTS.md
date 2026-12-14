@@ -67,6 +67,7 @@ of the `rtems` item.
 | one unit per erratum | `src/tn00*.c`, `src/asi1c.c`, `src/powerdown.c` |
 | the report line, the SARIF log of `-f sarif`, `-v`, `-q`, `-s` | `src/report.c` |
 | the message digests of the SARIF artifacts | `src/sha256.c` |
+| the loadable message digest of an archive member | `loadable_sha256()` in `src/elf.c` |
 | the options and the part table of `-p` | `src/cli.c` |
 | the test support, hand-written | `tests/tx-support.c`, `tests/tx-wrap.c` |
 
