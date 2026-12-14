@@ -1,0 +1,33 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+glossary-type: term
+links:
+- role: glossary-member
+  uid: group
+term: loadable message digest
+text: |
+  This term denotes the SHA-256 message digest of the loadable content of an ELF
+  file.  The message holds the following parts in this order.
+
+  1. The bytes EI_CLASS and EI_DATA, e_machine of 16 bits and e_flags of the ELF
+     header.
+
+  2. For each section with the flag SHF_ALLOC in the order of the section
+     headers, the section name, sh_type, sh_flags, sh_addralign and sh_size.  The
+     section content follows, unless the section type is SHT_NOBITS.
+
+  3. After each section of part 2, the entries of each SHT_REL and SHT_RELA
+     section whose sh_info names that section.  The order is the order of the
+     section headers and of the entries.  An entry is the type of its relocation
+     section, r_offset, the relocation type and the addend, which is zero for
+     SHT_REL.  The byte st_info and the name of the symbol of the entry follow.
+     The name of a symbol of the type STT_SECTION is the name of its section.
+
+  A number is an unsigned big-endian integer of 32 bits, unless the text gives
+  another width.  A name is its length followed by its characters without the
+  terminating zero.  The message leaves out the sections without SHF_ALLOC, such
+  as the debug information and the comments, the file offsets, the symbol
+  indices and the order of the symbol table.
+type: glossary

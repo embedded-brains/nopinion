@@ -1,0 +1,818 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+functional-type: action
+links:
+- role: requirement-refinement
+  uid: report-sarif-artifacts
+- location: section 6.2
+  role: reference
+  uid: /ref/std/nist-fips-180-4
+post-conditions:
+- name: Result
+  states:
+  - name: Digest
+    test-code: |
+      uint8_t expected[ 32 ];
+
+      T_true( ctx->ok );
+      ExpectedDigest( ctx, expected );
+      T_eq_mem( ctx->digest, expected, sizeof( expected ) );
+    text: |
+      The function shall return true and write the
+      ${../glossary/loadable-message-digest:/term} of the ELF file to the digest
+      area.
+  - name: Absent
+    test-code: |
+      T_false( ctx->ok );
+    text: |
+      The function shall return false.
+  test-epilogue: null
+  test-prologue: null
+pre-conditions:
+- name: Sections
+  states:
+  - name: None
+    test-code: |
+      ctx->no_sections = true;
+    text: |
+      While the ELF file has no section header.
+  - name: Code
+    test-code: |
+      ctx->second = SECOND_NONE;
+    text: |
+      While the ELF file has one section with the flag SHF_ALLOC, the
+      ${../glossary/code-section:/term} .text.
+  - name: Second
+    test-code: |
+      TxAppend2( &ctx->image, TxNop() );
+      ctx->second = SECOND_ALLOC;
+    text: |
+      While the ELF file has the ${../glossary/code-section:/term} .text and a second section with the
+      flag SHF_ALLOC and the type SHT_PROGBITS after the relocation section.
+  - name: NoBits
+    test-code: |
+      TxAppend2( &ctx->image, TxNop() );
+      ctx->second = SECOND_NOBITS;
+    text: |
+      While the ELF file has the ${../glossary/code-section:/term} .text and a second section with the
+      flag SHF_ALLOC and the type SHT_NOBITS after the relocation section.
+  - name: NotAlloc
+    test-code: |
+      TxAppend2( &ctx->image, TxNop() );
+      ctx->second = SECOND_NOT_ALLOC;
+    text: |
+      While the ELF file has the ${../glossary/code-section:/term} .text and a second section with
+      content and without the flag SHF_ALLOC after the relocation section.
+  test-epilogue: null
+  test-prologue: null
+- name: Relocations
+  states:
+  - name: None
+    test-code: |
+      ctx->relocation = RELOCATION_NONE;
+    text: |
+      While the ${../glossary/code-section:/term} .text has no relocation.
+  - name: Named
+    test-code: |
+      AddSymbols( ctx, false );
+      TxAddRelocationTo( &ctx->image, 1, TX_R_SPARC_WDISP30, 1, 5 );
+      ctx->relocation = RELOCATION_NAMED;
+    text: |
+      While the ${../glossary/code-section:/term} .text has one relocation of a SHT_RELA section
+      against the function symbol a, which is the first symbol of the symbol
+      table.
+  - name: Swapped
+    test-code: |
+      AddSymbols( ctx, true );
+      TxAddRelocationTo( &ctx->image, 1, TX_R_SPARC_WDISP30, 2, 5 );
+      ctx->relocation = RELOCATION_NAMED;
+    text: |
+      While the ${../glossary/code-section:/term} .text has one relocation of a SHT_RELA section
+      against the function symbol a, which is the second symbol of the symbol
+      table.
+  - name: Rel
+    test-code: |
+      AddSymbols( ctx, false );
+      ctx->image.rel = true;
+      TxAddRelocationTo( &ctx->image, 1, TX_R_SPARC_WDISP30, 1, 0 );
+      ctx->relocation = RELOCATION_REL;
+    text: |
+      While the ${../glossary/code-section:/term} .text has one relocation of a SHT_REL section against
+      the function symbol a.
+  - name: Section
+    test-code: |
+      AddSymbols( ctx, false );
+      TxAddRelocationTo( &ctx->image, 1, TX_R_SPARC_WDISP30, 3, 5 );
+      ctx->relocation = RELOCATION_SECTION;
+    text: |
+      While the ${../glossary/code-section:/term} .text has one relocation of a SHT_RELA section
+      against the section symbol of the ${../glossary/code-section:/term} .text.
+  - name: Unrelated
+    test-code: |
+      AddSymbols( ctx, false );
+      TxAddRelocationTo( &ctx->image, 1, TX_R_SPARC_WDISP30, 1, 5 );
+      ctx->image.relocation_info = TX_SECTION_SYMTAB;
+      ctx->relocation = RELOCATION_NONE;
+    text: |
+      While the ELF file has one relocation of a SHT_RELA section for the symbol
+      table section, which has no flag SHF_ALLOC.
+  test-epilogue: null
+  test-prologue: null
+- name: Input
+  states:
+  - name: Valid
+    test-code: |
+      ctx->input = INPUT_VALID;
+    text: |
+      While the ELF file has no defect.
+  - name: Header
+    test-code: |
+      ctx->input = INPUT_HEADER;
+    text: |
+      While the ELF header gives the data encoding of little-endian.
+  - name: Names
+    test-code: |
+      ctx->input = INPUT_NAMES;
+    text: |
+      While the section name string table extends beyond the end of the ELF file.
+  - name: Name
+    test-code: |
+      ctx->input = INPUT_NAME;
+    text: |
+      While the name of the ${../glossary/code-section:/term} .text starts beyond the end of the section
+      name string table.
+  - name: Content
+    test-code: |
+      ctx->input = INPUT_CONTENT;
+    text: |
+      While the content of the ${../glossary/code-section:/term} .text extends beyond the end of the ELF
+      file.
+  - name: Relocations
+    test-code: |
+      ctx->input = INPUT_RELOCATIONS;
+    text: |
+      While the relocation section extends beyond the end of the ELF file.
+  - name: SymbolTable
+    test-code: |
+      ctx->input = INPUT_SYMBOL_TABLE;
+    text: |
+      While the link of the relocation section names the ${../glossary/code-section:/term} .text and
+      not a symbol table.
+  - name: SymbolIndex
+    test-code: |
+      ctx->input = INPUT_SYMBOL_INDEX;
+    text: |
+      While the symbol index of the first relocation is beyond the end of the
+      symbol table.
+  - name: SymbolName
+    test-code: |
+      ctx->input = INPUT_SYMBOL_NAME;
+    text: |
+      While the name of the symbol of the first relocation starts beyond the end of
+      the string table.
+  - name: SectionIndex
+    test-code: |
+      ctx->input = INPUT_SECTION_INDEX;
+    text: |
+      While the section index of the symbol of the first relocation is beyond the
+      section count.
+  test-epilogue: null
+  test-prologue: null
+rationale: |
+  Dimension Sections covers the sections which the message holds, 5 states.
+
+  Dimension Relocations covers the relocations which the message holds, 6
+  states.
+
+  Dimension Input covers the defects of the ELF file which the function reads,
+  10 states.
+
+  The ${../glossary/loadable-message-digest:/term} identifies the machine code of
+  an archive member in a finding pattern of an inspection.  A toolchain built
+  under another installation prefix writes other debug information and other
+  comments, but the same loadable content.  The message digest of the whole
+  member changes with the prefix, the loadable message digest does not.  States
+  Code and NotAlloc give the same message, and so do states Named and Swapped.
+
+  The test computes the expected message from the description of the ELF file
+  with the SHA-256 code of the test framework.  It does not parse the ELF file.
+
+  A defect which the function does not reach gives the message digest.  The
+  function reads no section header of an ELF file without section headers, and
+  no entry of a relocation section for a section without SHF_ALLOC.  It reads
+  the string table only for a symbol which is no section symbol, and the section
+  index only for a section symbol.
+references: []
+requirement-type: functional
+skip-reasons:
+  NoRelocation: |
+    Without a relocation, the defect has no symbol of a first relocation.
+  NoRelocationSection: |
+    An ELF file which TxBuildElf() writes without a relocation and without a
+    second code section has no relocation section.
+test-action: |
+  size_t symtab;
+  size_t rela;
+  size_t text;
+
+  ctx->size = TxBuildElf( &ctx->image, ctx->buf, sizeof( ctx->buf ) );
+  text = TxSectionHeader( ctx->buf, TX_SECTION_TEXT );
+  symtab = TxGet32( ctx->buf + TxSectionHeader( ctx->buf, TX_SECTION_SYMTAB ) + 16 );
+  rela = TxSectionHeader( ctx->buf, TX_SECTION_RELA );
+
+  if ( ctx->second == SECOND_NOBITS ) {
+    TxPut32( ctx->buf + TxSectionHeader( ctx->buf, TX_SECTION_TEXT_2 ) + 4, 8 );
+  } else if ( ctx->second == SECOND_NOT_ALLOC ) {
+    TxPut32( ctx->buf + TxSectionHeader( ctx->buf, TX_SECTION_TEXT_2 ) + 8, 0 );
+  }
+
+  if ( ctx->no_sections ) {
+    TxPut16( ctx->buf + 48, 0 );
+  }
+
+  switch ( ctx->input ) {
+    case INPUT_HEADER:
+      ctx->buf[ 5 ] = 1;
+      break;
+    case INPUT_NAMES:
+      TxPut32(
+        ctx->buf + TxSectionHeader( ctx->buf, TX_SECTION_SHSTRTAB ) + 16,
+        0xffff0000
+      );
+      break;
+    case INPUT_NAME:
+      TxPut32( ctx->buf + text, 0x10000 );
+      break;
+    case INPUT_CONTENT:
+      TxPut32( ctx->buf + text + 20, 0x10000 );
+      break;
+    case INPUT_RELOCATIONS:
+      TxPut32( ctx->buf + rela + 16, 0xffff0000 );
+      break;
+    case INPUT_SYMBOL_TABLE:
+      TxPut32( ctx->buf + rela + 24, TX_SECTION_TEXT );
+      break;
+    case INPUT_SYMBOL_INDEX:
+      TxPut32(
+        ctx->buf + TxGet32( ctx->buf + rela + 16 ) + 4,
+        ( 99U << 8 ) | TX_R_SPARC_WDISP30
+      );
+      break;
+    case INPUT_SYMBOL_NAME:
+      TxPut32( ctx->buf + FirstSymbol( ctx, symtab, rela ), 0x10000 );
+      break;
+    case INPUT_SECTION_INDEX:
+      TxPut16( ctx->buf + FirstSymbol( ctx, symtab, rela ) + 14, 99 );
+      break;
+    default:
+      break;
+  }
+
+  ctx->ok = loadable_sha256( ctx->buf, ctx->size, ctx->digest );
+test-brief: null
+test-cleanup: null
+test-context:
+- brief: |
+    This member contains the image of the ELF file.
+  description: null
+  member: |
+    TxImage image
+- brief: |
+    This member contains the ELF file.
+  description: null
+  member: |
+    uint8_t buf[ 4096 ]
+- brief: |
+    This member contains the size of the ELF file.
+  description: null
+  member: |
+    size_t size
+- brief: |
+    This member is true, if the ELF file has no section header.
+  description: null
+  member: |
+    bool no_sections
+- brief: |
+    This member describes the second section.
+  description: null
+  member: |
+    int second
+- brief: |
+    This member describes the relocation which the message holds.
+  description: null
+  member: |
+    int relocation
+- brief: |
+    This member describes the defect of the ELF file.
+  description: null
+  member: |
+    int input
+- brief: |
+    This member contains the return value of the function.
+  description: null
+  member: |
+    bool ok
+- brief: |
+    This member contains the message digest of the function.
+  description: null
+  member: |
+    uint8_t digest[ 32 ]
+test-context-support: null
+test-description: null
+test-header: null
+test-includes:
+- string.h
+test-local-includes:
+- nopinion.h
+- sha256.h
+- tx-support.h
+test-prepare: |
+  TxImageInit( &ctx->image );
+  TxAppend( &ctx->image, TxSt() );
+  TxAppend( &ctx->image, TxAdd() );
+  ctx->no_sections = false;
+  ctx->second = SECOND_NONE;
+  ctx->relocation = RELOCATION_NONE;
+  ctx->input = INPUT_VALID;
+test-setup: null
+test-stop: null
+test-support: |
+  #define SECOND_NONE 0
+
+  #define SECOND_ALLOC 1
+
+  #define SECOND_NOBITS 2
+
+  #define SECOND_NOT_ALLOC 3
+
+  #define RELOCATION_NONE 0
+
+  #define RELOCATION_NAMED 1
+
+  #define RELOCATION_REL 2
+
+  #define RELOCATION_SECTION 3
+
+  #define INPUT_VALID 0
+
+  #define INPUT_HEADER 1
+
+  #define INPUT_NAMES 2
+
+  #define INPUT_NAME 3
+
+  #define INPUT_CONTENT 4
+
+  #define INPUT_RELOCATIONS 5
+
+  #define INPUT_SYMBOL_TABLE 6
+
+  #define INPUT_SYMBOL_INDEX 7
+
+  #define INPUT_SYMBOL_NAME 8
+
+  #define INPUT_SECTION_INDEX 9
+
+  /*
+   * Adds the function symbols a and b in this order or swapped, and the
+   * section symbol of the ${../glossary/code-section:/term} .text as the third symbol.
+   */
+  static void AddSymbols( NopinionReqReportSarifLoadable_Context *ctx, bool swapped )
+  {
+    TxAddSymbol( &ctx->image, swapped ? "b" : "a", 0, 0x12, TX_SECTION_TEXT );
+    TxAddSymbol( &ctx->image, swapped ? "a" : "b", 4, 0x12, TX_SECTION_TEXT );
+    TxAddSymbol( &ctx->image, "", 0, 0x03, TX_SECTION_TEXT );
+  }
+
+  /* Returns the offset of the symbol of the first relocation in the file */
+  static size_t FirstSymbol(
+    const NopinionReqReportSarifLoadable_Context *ctx,
+    size_t                                        symtab,
+    size_t                                        rela
+  )
+  {
+    uint32_t info = TxGet32( ctx->buf + TxGet32( ctx->buf + rela + 16 ) + 4 );
+
+    return symtab + 16 * ( info >> 8 );
+  }
+
+  static void Put8( SHA256_CTX *sha, uint8_t value )
+  {
+    SHA256_Update( sha, &value, 1 );
+  }
+
+  static void Put32( SHA256_CTX *sha, uint32_t value )
+  {
+    uint8_t b[ 4 ];
+
+    TxPut32( b, value );
+    SHA256_Update( sha, b, sizeof( b ) );
+  }
+
+  static void PutName( SHA256_CTX *sha, const char *name )
+  {
+    Put32( sha, (uint32_t) strlen( name ) );
+    SHA256_Update( sha, name, strlen( name ) );
+  }
+
+  /*
+   * Computes the expected message digest from the description of the ELF file
+   * which TxBuildElf() writes, without a look at the ELF file.
+   */
+  static void ExpectedDigest(
+    const NopinionReqReportSarifLoadable_Context *ctx,
+    uint8_t                                      *digest
+  )
+  {
+    SHA256_CTX sha;
+    size_t     i;
+
+    SHA256_Init( &sha );
+    Put8( &sha, 1 );
+    Put8( &sha, 2 );
+    Put8( &sha, 0 );
+    Put8( &sha, 2 );
+    Put32( &sha, 0 );
+
+    if ( !ctx->no_sections ) {
+      PutName( &sha, ".text" );
+      Put32( &sha, 1 );
+      Put32( &sha, 6 );
+      Put32( &sha, 4 );
+      Put32( &sha, (uint32_t) ( 4 * ctx->image.count ) );
+
+      for ( i = 0; i < ctx->image.count; ++i ) {
+        Put32( &sha, ctx->image.code[ i ] );
+      }
+
+      if ( ctx->relocation != RELOCATION_NONE ) {
+        Put32( &sha, ctx->relocation == RELOCATION_REL ? 9 : 4 );
+        Put32( &sha, 4 );
+        Put32( &sha, TX_R_SPARC_WDISP30 );
+        Put32( &sha, ctx->relocation == RELOCATION_REL ? 0 : 5 );
+
+        if ( ctx->relocation == RELOCATION_SECTION ) {
+          Put8( &sha, 0x03 );
+          PutName( &sha, ".text" );
+        } else {
+          Put8( &sha, 0x12 );
+          PutName( &sha, "a" );
+        }
+      }
+
+      if ( ctx->second == SECOND_ALLOC || ctx->second == SECOND_NOBITS ) {
+        PutName( &sha, ".text.g" );
+        Put32( &sha, ctx->second == SECOND_ALLOC ? 1 : 8 );
+        Put32( &sha, 6 );
+        Put32( &sha, 4 );
+        Put32( &sha, 4 );
+
+        if ( ctx->second == SECOND_ALLOC ) {
+          Put32( &sha, TxNop() );
+        }
+      }
+    }
+
+    SHA256_Final( digest, &sha );
+  }
+test-target: nopinion/tests/tc-report-sarif-loadable.c
+test-teardown: null
+text: |
+  ${.:text-template}
+transition-map:
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations: all
+    Input:
+    - Valid
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections: all
+    Relocations: all
+    Input:
+    - Header
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations: all
+    Input:
+    - Names
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations: all
+    Input:
+    - Names
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations: all
+    Input:
+    - Name
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations: all
+    Input:
+    - Name
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations: all
+    Input:
+    - Content
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations: all
+    Input:
+    - Content
+- enabled-by: true
+  post-conditions: NoRelocationSection
+  pre-conditions:
+    Sections:
+    - None
+    - Code
+    Relocations:
+    - None
+    Input:
+    - Relocations
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - None
+    Input:
+    - Relocations
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - Relocations
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - Relocations
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - Unrelated
+    Input:
+    - Relocations
+- enabled-by: true
+  post-conditions: NoRelocationSection
+  pre-conditions:
+    Sections:
+    - None
+    - Code
+    Relocations:
+    - None
+    Input:
+    - SymbolTable
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - None
+    Input:
+    - SymbolTable
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - SymbolTable
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - SymbolTable
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - Unrelated
+    Input:
+    - SymbolTable
+- enabled-by: true
+  post-conditions: NoRelocation
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - None
+    Input:
+    - SymbolIndex
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - SymbolIndex
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - Unrelated
+    Input:
+    - SymbolIndex
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Section
+    Input:
+    - SymbolIndex
+- enabled-by: true
+  post-conditions: NoRelocation
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - None
+    Input:
+    - SymbolName
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    Input:
+    - SymbolName
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - Section
+    - Unrelated
+    Input:
+    - SymbolName
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    Input:
+    - SymbolName
+- enabled-by: true
+  post-conditions: NoRelocation
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - None
+    Input:
+    - SectionIndex
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections: all
+    Relocations:
+    - Named
+    - Swapped
+    - Rel
+    - Unrelated
+    Input:
+    - SectionIndex
+- enabled-by: true
+  post-conditions:
+    Result: Digest
+  pre-conditions:
+    Sections:
+    - None
+    Relocations:
+    - Section
+    Input:
+    - SectionIndex
+- enabled-by: true
+  post-conditions:
+    Result: Absent
+  pre-conditions:
+    Sections:
+    - Code
+    - Second
+    - NoBits
+    - NotAlloc
+    Relocations:
+    - Section
+    Input:
+    - SectionIndex
+type: requirement
